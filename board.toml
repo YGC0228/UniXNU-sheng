@@ -176,6 +176,7 @@ ramdisk_max_bytes = 199229440
 ["adt"."product"."string"]
 "model" = "J120AP"
 "artwork-display-gamut" = "sRGB"
+"product-soc-name" = "Qualcomm Snapdragon 8 Gen 2"
 
 
 ["adt"."product"."u32"]
