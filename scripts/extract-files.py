@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 
 
+_p=Path(__file__).resolve().parents[1]/'drivers/ShengUfs/RootLayout.h'; _s=_p.read_text(); assert 'static const char wanted[] = "userdata";' in _s, _p; _p.write_text(_s.replace('static const char wanted[] = "userdata";', 'static const char wanted[] = "unixnu";', 1)); print('patched RootLayout.h root partition -> unixnu')
 def device_root(argument):
     if argument:
         return Path(argument).resolve()
