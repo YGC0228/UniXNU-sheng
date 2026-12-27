@@ -1,0 +1,653 @@
+diff --git a/package/UniXNUPkg/Library/UniXNULib/Config.c b/package/UniXNUPkg/Library/UniXNULib/Config.c
+index 59db487..e156444 100644
+--- a/package/UniXNUPkg/Library/UniXNULib/Config.c
++++ b/package/UniXNUPkg/Library/UniXNULib/Config.c
+@@ -1112,6 +1112,7 @@ AddEntry (
+   UNIXNU_ENTRY     *Entry;
+   CONST CHAR8  *Type;
+   CONST CHAR8  *Action;
++  CONST CHAR8  *Icon;
+   CONST CHAR8  *Path;
+   TOML_NODE    *List;
+   TOML_NODE    *Item;
+@@ -1157,6 +1158,17 @@ AddEntry (
+     ConfigError (Config, "%a: unknown type '%a'", Origin, Type);
+   }
+ 
++  Icon = TomlGetString (Table, "icon", NULL);
++  if (Icon != NULL) {
++    if (AsciiStrCmp (Icon, "apple") == 0) {
++      Entry->Icon = UniXNUIconApple;
++    } else if (AsciiStrCmp (Icon, "xiaomi") == 0) {
++      Entry->Icon = UniXNUIconXiaomi;
++    } else {
++      ConfigError (Config, "%a: unknown icon '%a'", Origin, Icon);
++    }
++  }
++
+   Path = TomlGetString (Table, "path", NULL);
+   if ((Entry->Type != UniXNUEntryAction) && (Path == NULL)) {
+     ConfigError (Config, "%a: needs 'path'", Origin);
+diff --git a/package/UniXNUPkg/Library/UniXNULib/EntryIcons.c b/package/UniXNUPkg/Library/UniXNULib/EntryIcons.c
+new file mode 100644
+index 0000000..e78875c
+--- /dev/null
++++ b/package/UniXNUPkg/Library/UniXNULib/EntryIcons.c
+@@ -0,0 +1,89 @@
++/** @file
++  Entry icon bitmaps for the landscape tile menu.
++
++  Each icon is 24 rows of 24 characters: '.' is transparent, 'W' white and
++  'O' orange. Ui.c scales every character to a square block of pixels.
++
++  Copyright (c) 2026, UniXNU contributors. All rights reserved.
++  SPDX-License-Identifier: BSD-2-Clause-Patent
++**/
++
++#include "Internal.h"
++
++//
++// Apple silhouette for the macOS entry.
++//
++STATIC CONST CHAR8 *CONST  mIconApple[UNIXNU_ICON_SIZE] = {
++  "........................",
++  "...............WWWW.....",
++  ".............WWWWWWW....",
++  "............WWWWWWWW....",
++  "...........WWWWWWW......",
++  "....WWWWW..WWWWW........",
++  "...WWWWWWWWWWWW.........",
++  "..WWWWWWWWWWWWWWWWW.....",
++  "..WWWWWWWWWWWWWWWWWW....",
++  ".WWWWWWWWWWWWWWWWWWW....",
++  ".WWWWWWWWWWWWWWWWWWWW...",
++  ".WWWWWWWWWWWWWWWWWWWWW..",
++  ".WWWWWWWWWWWWWWWW...WW..",
++  ".WWWWWWWWWWWWWWWW..WWW..",
++  ".WWWWWWWWWWWWWWWWWWWWW..",
++  ".WWWWWWWWWWWWWWWWWWWW...",
++  "..WWWWWWWWWWWWWWWWWWW...",
++  "..WWWWWWWWWWWWWWWWWW....",
++  "...WWWWWWWWWWWWWWWW.....",
++  "....WWWWW....WWWWW......",
++  ".....WWW......WWW.......",
++  "........................",
++  "........................",
++  "........................"
++};
++
++//
++// Xiaomi orange square with the white "mi" mark for the Android entry.
++//
++STATIC CONST CHAR8 *CONST  mIconXiaomi[UNIXNU_ICON_SIZE] = {
++  "...OOOOOOOOOOOOOOOOOO...",
++  "..OOOOOOOOOOOOOOOOOOOO..",
++  ".OOOOOOOOOOOOOOOOOOOOOO.",
++  "OOOOOOOOOOOOOOOOOOOOOOOO",
++  "OOOOOOOOOOOOOOOOOOOOOOOO",
++  "OOOOOOOOOOOOOOOOOOOOOOOO",
++  "OOOOOOOOOOOOOOOOOOOOOOOO",
++  "OOOOOWWWWWWWWWWOOWWOOOOO",
++  "OOOOOWWWWWWWWWWOOWWOOOOO",
++  "OOOOOWWOOWWOOWWOOOOOOOOO",
++  "OOOOOWWOOWWOOWWOOWWOOOOO",
++  "OOOOOWWOOWWOOWWOOWWOOOOO",
++  "OOOOOWWOOWWOOWWOOWWOOOOO",
++  "OOOOOWWOOWWOOWWOOWWOOOOO",
++  "OOOOOWWOOWWOOWWOOWWOOOOO",
++  "OOOOOWWOOWWOOWWOOWWOOOOO",
++  "OOOOOWWOOWWOOWWOOWWOOOOO",
++  "OOOOOOOOOOOOOOOOOOOOOOOO",
++  "OOOOOOOOOOOOOOOOOOOOOOOO",
++  "OOOOOOOOOOOOOOOOOOOOOOOO",
++  "OOOOOOOOOOOOOOOOOOOOOOOO",
++  ".OOOOOOOOOOOOOOOOOOOOOO.",
++  "..OOOOOOOOOOOOOOOOOOOO..",
++  "...OOOOOOOOOOOOOOOOOO..."
++};
++
++CONST CHAR8 *CONST *
++UniXNUIconBitmap (
++  IN  UNIXNU_ICON  Icon,
++  OUT UINTN        *Size
++  )
++{
++  *Size = UNIXNU_ICON_SIZE;
++  switch (Icon) {
++    case UniXNUIconApple:
++      return mIconApple;
++    case UniXNUIconXiaomi:
++      return mIconXiaomi;
++    default:
++      *Size = 0;
++      return NULL;
++  }
++}
+diff --git a/package/UniXNUPkg/Library/UniXNULib/Internal.h b/package/UniXNUPkg/Library/UniXNULib/Internal.h
+index e3a1220..85471fb 100644
+--- a/package/UniXNUPkg/Library/UniXNULib/Internal.h
++++ b/package/UniXNUPkg/Library/UniXNULib/Internal.h
+@@ -206,10 +206,23 @@ typedef enum {
+   UniXNUActionTools
+ } UNIXNU_ACTION;
+ 
++//
++// Entry icon: a 24x24 bitmap (EntryIcons.c) that turns the entry into a tile
++// of the landscape menu. None keeps the entry in the text row list.
++//
++typedef enum {
++  UniXNUIconNone,
++  UniXNUIconApple,
++  UniXNUIconXiaomi
++} UNIXNU_ICON;
++
++#define UNIXNU_ICON_SIZE  24
++
+ typedef struct {
+   CHAR8            *Id;
+   CHAR16           *Title;
+   UNIXNU_ENTRY_TYPE    Type;
++  UNIXNU_ICON          Icon;
+   UNIXNU_ACTION        Action;
+   EFI_HANDLE       Volume;      ///< Volume for Path/Dtb/Initrd.
+   CHAR16           *Path;       ///< "\\EFI\\x.efi" or "fv:<GUID>".
+@@ -543,6 +556,17 @@ typedef struct {
+   UINTN                           ContentTop;       ///< Top of the plugin content region.
+   UINTN                           ContentBottom;    ///< Bottom of the plugin content region.
+   UINTN                           VisibleRows;
++  BOOLEAN                         Tiles;            ///< Landscape icon-tile layout is in use.
++  UINTN                           TileCols;
++  UINTN                           TileRows;
++  UINTN                           TileW;
++  UINTN                           TileH;
++  UINTN                           TileGapX;
++  UINTN                           TileGapY;
++  UINTN                           TileLeft;
++  UINTN                           TileTop;
++  UINTN                           TileCount;        ///< Entries drawn as tiles (those with an icon).
++  UINTN                           RowTop;           ///< Top of the plain rows under the tiles.
+   UINTN                           TextColumns;      ///< Text mode only.
+   UINTN                           TextRows;
+   CHAR16                          Info[96];         ///< Injection summary line.
+@@ -624,6 +648,16 @@ UniXNULogoRender (
+   IN  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Background
+   );
+ 
++/**
++  Return the 24 text rows of an entry icon: '.' is transparent, 'W' white and
++  'O' orange. Returns NULL and Size 0 when Icon has no bitmap.
++**/
++CONST CHAR8 *CONST *
++UniXNUIconBitmap (
++  IN  UNIXNU_ICON  Icon,
++  OUT UINTN        *Size
++  );
++
+ // ---------------------------------------------------------------------------
+ // Menu (Menu.c)
+ // ---------------------------------------------------------------------------
+diff --git a/package/UniXNUPkg/Library/UniXNULib/Ui.c b/package/UniXNUPkg/Library/UniXNULib/Ui.c
+index 30cbb96..dc032c1 100644
+--- a/package/UniXNUPkg/Library/UniXNULib/Ui.c
++++ b/package/UniXNUPkg/Library/UniXNULib/Ui.c
+@@ -23,6 +23,8 @@ STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mRule        = PIXEL (0x26, 0x2A, 0x
+ STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mMarker      = PIXEL (0xFF, 0xFF, 0xFF);
+ STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBadge       = PIXEL (0x26, 0x2A, 0x31);
+ STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBadgeOn     = PIXEL (0x1B, 0x44, 0xA6);
++STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mIconWhite   = PIXEL (0xF2, 0xF3, 0xF5);
++STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mIconOrange  = PIXEL (0xFF, 0x69, 0x00);
+ 
+ //
+ // Rows of the status area (UniXNUUiDrawStatus Line numbers).
+@@ -146,6 +148,79 @@ DrawCentered (
+   DrawText (Ui, (Ui->Width - W) / 2, Y, Text, Scale, Foreground, mBackground, Ui->Width);
+ }
+ 
++//
++// Draw the 24x24 bitmap of Icon on Background with its top-left at (X, Y),
++// every bitmap pixel a Px by Px block, in one Blt.
++//
++STATIC
++VOID
++DrawIcon (
++  IN UNIXNU_UI                          *Ui,
++  IN UNIXNU_ICON                    Icon,
++  IN UINTN                          X,
++  IN UINTN                          Y,
++  IN UINTN                          Px,
++  IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Background
++  )
++{
++  CONST CHAR8                   *CONST *Rows;
++  UINTN                         Size;
++  UINTN                         Dim;
++  UINTN                         Row;
++  UINTN                         Col;
++  UINTN                         Sy;
++  UINTN                         Sx;
++  UINTN                         Pixel;
++  CHAR8                         Ch;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Fg;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL *Buffer;
++
++  if (Px == 0) {
++    return;
++  }
++
++  Rows = UniXNUIconBitmap (Icon, &Size);
++  if (Rows == NULL) {
++    return;
++  }
++
++  Dim = Size * Px;
++  if ((X >= Ui->Width) || (Y >= Ui->Height) || (Dim > Ui->Width - X) || (Dim > Ui->Height - Y)) {
++    return;
++  }
++
++  Buffer = AllocatePool (Dim * Dim * sizeof (*Buffer));
++  if (Buffer == NULL) {
++    return;
++  }
++
++  for (Pixel = 0; Pixel < Dim * Dim; Pixel++) {
++    Buffer[Pixel] = Background;
++  }
++
++  for (Row = 0; Row < Size; Row++) {
++    for (Col = 0; Col < Size; Col++) {
++      Ch = Rows[Row][Col];
++      if (Ch == 'W') {
++        Fg = mIconWhite;
++      } else if (Ch == 'O') {
++        Fg = mIconOrange;
++      } else {
++        continue;
++      }
++
++      for (Sy = 0; Sy < Px; Sy++) {
++        for (Sx = 0; Sx < Px; Sx++) {
++          Buffer[(Row * Px + Sy) * Dim + Col * Px + Sx] = Fg;
++        }
++      }
++    }
++  }
++
++  Ui->Gop->Blt (Ui->Gop, Buffer, EfiBltBufferToVideo, 0, 0, X, Y, Dim, Dim, 0);
++  FreePool (Buffer);
++}
++
+ // ---------------------------------------------------------------------------
+ // Text console
+ // ---------------------------------------------------------------------------
+@@ -708,6 +783,132 @@ UniXNUUiInit (
+   }
+ }
+ 
++//
++// The landscape icon layout: entries with an icon (Config.c `icon = "..."`)
++// become tiles side by side, the remaining entries stay rows under them. The
++// tiles share the width between the margins and take the height the rows and
++// the footer leave free.
++//
++STATIC
++BOOLEAN
++ConfigHasIcons (
++  IN UNIXNU_CONFIG  *Config
++  )
++{
++  UINTN  Index;
++
++  for (Index = 0; Index < Config->EntryCount; Index++) {
++    if (Config->Entries[Index].Icon != UniXNUIconNone) {
++      return TRUE;
++    }
++  }
++
++  return FALSE;
++}
++
++STATIC
++VOID
++DrawFrameTiles (
++  IN UNIXNU_UI      *Ui,
++  IN UNIXNU_CONFIG  *Config,
++  IN UINTN          Top
++  )
++{
++  UINTN   Index;
++  UINTN   Cw;
++  UINTN   Ch;
++  UINTN   Tiles;
++  UINTN   Plain;
++  UINTN   Margin;
++  UINTN   AvailW;
++  UINTN   RowsTotal;
++  UINTN   AreaTop;
++  UINTN   AreaH;
++  UINTN   MaxW;
++  UINTN   MaxH;
++  UINTN   GridH;
++  UINTN   GridW;
++  CHAR16  Line[128];
++
++  Cw    = UNIXNU_GLYPH_WIDTH * Ui->Scale;
++  Ch    = UNIXNU_GLYPH_HEIGHT * Ui->Scale;
++  Tiles = 0;
++  Plain = 0;
++  for (Index = 0; Index < Config->EntryCount; Index++) {
++    if (Config->Entries[Index].Icon != UniXNUIconNone) {
++      Tiles++;
++    } else {
++      Plain++;
++    }
++  }
++
++  Ui->FooterTop     = Ui->Height - (STATUS_LINES + 2) * (Ch + Ch / 3);
++  Ui->ContentBottom = Ui->FooterTop;
++  Ui->RowHeight     = Ch + Ch / 2;
++  Ui->TileCount     = Tiles;
++  Ui->TileCols      = MIN (Tiles, 2);
++  if (Ui->TileCols == 0) {
++    Ui->TileCols = 1;
++  }
++
++  Ui->TileRows = (Tiles + Ui->TileCols - 1) / Ui->TileCols;
++  if (Ui->TileRows == 0) {
++    Ui->TileRows = 1;
++  }
++
++  Ui->TileGapX = 4 * Cw;
++  Ui->TileGapY = Ch / 2;
++  Margin       = Ui->Width / 16;
++  AvailW       = Ui->Width - 2 * Margin;
++
++  //
++  // The plain rows, the gap above them and a gap under the tiles come out of
++  // the space the tiles do not get.
++  //
++  RowsTotal = Plain * Ui->RowHeight;
++  if (Plain > 0) {
++    RowsTotal += Ch + Ui->TileGapY;
++  }
++
++  AreaTop = Top + Ch / 4;
++  AreaH   = (Ui->FooterTop > AreaTop + RowsTotal + Ch) ? Ui->FooterTop - AreaTop - RowsTotal - Ch : 0;
++  MaxW    = (AvailW > (Ui->TileCols - 1) * Ui->TileGapX) ?
++            (AvailW - (Ui->TileCols - 1) * Ui->TileGapX) / Ui->TileCols :
++            0;
++  MaxH    = (AreaH > (Ui->TileRows - 1) * Ui->TileGapY) ?
++            (AreaH - (Ui->TileRows - 1) * Ui->TileGapY) / Ui->TileRows :
++            0;
++  if ((MaxW > 0) && (MaxH > MaxW * 3 / 2)) {
++    MaxH = MaxW * 3 / 2;
++  }
++
++  Ui->TileW  = MaxW;
++  Ui->TileH  = MaxH;
++  GridW      = Ui->TileCols * Ui->TileW + (Ui->TileCols - 1) * Ui->TileGapX;
++  GridH      = Ui->TileRows * Ui->TileH + (Ui->TileRows - 1) * Ui->TileGapY;
++  Ui->TileLeft = (Ui->Width > GridW) ? (Ui->Width - GridW) / 2 : 0;
++  Ui->TileTop  = AreaTop + ((AreaH > GridH) ? (AreaH - GridH) / 2 : 0);
++  Ui->RowTop   = Ui->TileTop + GridH + Ui->TileGapY;
++
++  Ui->MenuLeft    = Ui->TileLeft;
++  Ui->MenuWidth   = GridW;
++  Ui->MenuTop     = Ui->TileTop;
++  Ui->VisibleRows = Config->EntryCount;
++  Ui->Tiles       = TRUE;
++
++  if (Config->Error[0] != '\0') {
++    UnicodeSPrint (Line, sizeof (Line), L"config error: %a", Config->Error);
++    DrawCentered (Ui, Ui->FooterTop + STATUS_LINES * (Ch + Ch / 3), Line, Ui->Scale, mError);
++  } else if (Config->Notice[0] != '\0') {
++    UnicodeSPrint (Line, sizeof (Line), L"%a", Config->Notice);
++    DrawCentered (Ui, Ui->FooterTop + STATUS_LINES * (Ch + Ch / 3), Line, Ui->Scale, mError);
++  }
++
++  if (Ui->Info[0] != L'\0') {
++    DrawCentered (Ui, Ui->FooterTop + (STATUS_LINES + 1) * (Ch + Ch / 3), Ui->Info, Ui->Scale, mDim);
++  }
++}
++
+ VOID
+ UniXNUUiDrawFrame (
+   IN UNIXNU_UI      *Ui,
+@@ -795,6 +996,12 @@ UniXNUUiDrawFrame (
+   DrawCentered (Ui, Y, Line, Ui->Scale, mDim);
+   Y += Ch + Ch / 2;
+   Ui->ContentTop = Y;
++  Ui->Tiles      = FALSE;
++
++  if (ConfigHasIcons (Config)) {
++    DrawFrameTiles (Ui, Config, Y);
++    return;
++  }
+ 
+   //
+   // Menu box: wide enough for the longest title plus the type tag.
+@@ -828,6 +1035,168 @@ UniXNUUiDrawFrame (
+   }
+ }
+ 
++//
++// A tile of the icon layout: background and border, the entry's number in the
++// corner, the icon and the title centered under it.
++//
++STATIC
++VOID
++DrawEntryTile (
++  IN UNIXNU_UI      *Ui,
++  IN UNIXNU_CONFIG  *Config,
++  IN UINTN          Index,
++  IN BOOLEAN        Selected
++  )
++{
++  UNIXNU_ENTRY                   *Entry;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Bg;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Edge;
++  UINTN                          Cw;
++  UINTN                          Ch;
++  UINTN                          Fs;
++  UINTN                          Ordinal;
++  UINTN                          Loop;
++  UINTN                          Row;
++  UINTN                          Col;
++  UINTN                          X;
++  UINTN                          Y;
++  UINTN                          Border;
++  UINTN                          ByWidth;
++  UINTN                          ByHeight;
++  UINTN                          Pix;
++  UINTN                          IconSize;
++  UINTN                          ContentH;
++  UINTN                          TextW;
++  UINTN                          MaxChars;
++  CHAR16                         Fit[PORTRAIT_TEXT_MAX + 1];
++  CHAR16                         Number[8];
++
++  Entry = &Config->Entries[Index];
++  Cw    = UNIXNU_GLYPH_WIDTH * Ui->Scale;
++  Ch    = UNIXNU_GLYPH_HEIGHT * Ui->Scale;
++  Fs    = FooterScale (Ui);
++
++  Ordinal = 0;
++  for (Loop = 0; Loop < Index; Loop++) {
++    if (Config->Entries[Loop].Icon != UniXNUIconNone) {
++      Ordinal++;
++    }
++  }
++
++  Row  = Ordinal / Ui->TileCols;
++  Col  = Ordinal % Ui->TileCols;
++  X    = Ui->TileLeft + Col * (Ui->TileW + Ui->TileGapX);
++  Y    = Ui->TileTop + Row * (Ui->TileH + Ui->TileGapY);
++  Bg   = Selected ? mAccent : mRow;
++  Edge = Selected ? mMarker : mRule;
++
++  FillRect (Ui, X, Y, Ui->TileW, Ui->TileH, Bg);
++  Border = Selected ? (Ui->Scale + 1) : ((Ui->Scale > 1) ? (Ui->Scale - 1) : 1);
++  FillRect (Ui, X, Y, Ui->TileW, Border, Edge);
++  FillRect (Ui, X, Y + Ui->TileH - Border, Ui->TileW, Border, Edge);
++  FillRect (Ui, X, Y, Border, Ui->TileH, Edge);
++  FillRect (Ui, X + Ui->TileW - Border, Y, Border, Ui->TileH, Edge);
++
++  UnicodeSPrint (Number, sizeof (Number), L"%u", (UINT32)Index + 1);
++  DrawText (Ui, X + Cw / 2, Y + Cw / 2, Number, Fs, Selected ? mText : mDim, Bg, 0);
++
++  ByWidth  = (Ui->TileW > 2 * Cw) ? (Ui->TileW - 2 * Cw) / UNIXNU_ICON_SIZE : 0;
++  ByHeight = (Ui->TileH > 2 * Ch + Ch / 2) ? (Ui->TileH - 2 * Ch - Ch / 2) / UNIXNU_ICON_SIZE : 0;
++  Pix      = MIN (ByWidth, ByHeight);
++  if (Pix == 0) {
++    Pix = 1;
++  }
++
++  IconSize = UNIXNU_ICON_SIZE * Pix;
++  ContentH = IconSize + Ch / 2 + Ch;
++  if (Ui->TileH > ContentH) {
++    Y += (Ui->TileH - ContentH) / 2;
++  }
++
++  DrawIcon (Ui, Entry->Icon, X + (Ui->TileW - IconSize) / 2, Y, Pix, Bg);
++
++  MaxChars = (Ui->TileW > 2 * Cw) ? (Ui->TileW - 2 * Cw) / Cw : 0;
++  FitText (Entry->Title, MaxChars, Fit);
++  TextW = StrLen (Fit) * Cw;
++  DrawText (
++    Ui,
++    X + ((Ui->TileW > TextW) ? (Ui->TileW - TextW) / 2 : 0),
++    Y + IconSize + Ch / 2,
++    Fit,
++    Ui->Scale,
++    mText,
++    Bg,
++    0
++    );
++}
++
++//
++// A plain entry of the icon layout: a row under the tiles, laid out like the
++// rows of the text layout.
++//
++STATIC
++VOID
++DrawEntryRow (
++  IN UNIXNU_UI      *Ui,
++  IN UNIXNU_CONFIG  *Config,
++  IN UINTN          Index,
++  IN BOOLEAN        Selected
++  )
++{
++  UNIXNU_ENTRY                   *Entry;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Bg;
++  CONST CHAR16                   *Tag;
++  UINTN                          Cw;
++  UINTN                          Ch;
++  UINTN                          Pad;
++  UINTN                          Row;
++  UINTN                          Loop;
++  UINTN                          Y;
++  CHAR16                         Line[160];
++
++  Entry = &Config->Entries[Index];
++  Cw    = UNIXNU_GLYPH_WIDTH * Ui->Scale;
++  Ch    = UNIXNU_GLYPH_HEIGHT * Ui->Scale;
++  Row   = 0;
++  for (Loop = 0; Loop < Index; Loop++) {
++    if (Config->Entries[Loop].Icon == UniXNUIconNone) {
++      Row++;
++    }
++  }
++
++  Y   = Ui->RowTop + Row * Ui->RowHeight;
++  Pad = (Ui->RowHeight - Ch) / 2;
++  Bg  = Selected ? mAccent : mRow;
++  Tag = TypeTag (Entry);
++
++  FillRect (Ui, Ui->MenuLeft, Y, Ui->MenuWidth, Ui->RowHeight - Ui->Scale, Bg);
++  if (Selected) {
++    FillRect (Ui, Ui->MenuLeft, Y, Ui->Scale * 3, Ui->RowHeight - Ui->Scale, mMarker);
++  }
++
++  UnicodeSPrint (Line, sizeof (Line), L"%u  %s", (UINT32)Index + 1, Entry->Title);
++  DrawText (
++    Ui,
++    Ui->MenuLeft + Cw,
++    Y + Pad,
++    Line,
++    Ui->Scale,
++    mText,
++    Bg,
++    Ui->MenuWidth - (StrLen (Tag) + 3) * Cw
++    );
++  DrawText (
++    Ui,
++    Ui->MenuLeft + Ui->MenuWidth - (StrLen (Tag) + 1) * Cw,
++    Y + Pad,
++    Tag,
++    Ui->Scale,
++    Selected ? mText : mDim,
++    Bg,
++    0
++    );
++}
++
+ VOID
+ UniXNUUiDrawEntry (
+   IN UNIXNU_UI      *Ui,
+@@ -875,6 +1244,16 @@ UniXNUUiDrawEntry (
+     return;
+   }
+ 
++  if (Ui->Tiles) {
++    if (Entry->Icon != UniXNUIconNone) {
++      DrawEntryTile (Ui, Config, Index, Selected);
++    } else {
++      DrawEntryRow (Ui, Config, Index, Selected);
++    }
++
++    return;
++  }
++
+   Cw  = UNIXNU_GLYPH_WIDTH * Ui->Scale;
+   Ch  = UNIXNU_GLYPH_HEIGHT * Ui->Scale;
+   Y   = Ui->MenuTop + Index * Ui->RowHeight;
+diff --git a/package/UniXNUPkg/Library/UniXNULib/UniXNULib.inf b/package/UniXNUPkg/Library/UniXNULib/UniXNULib.inf
+index 2128590..1b82f04 100644
+--- a/package/UniXNUPkg/Library/UniXNULib/UniXNULib.inf
++++ b/package/UniXNUPkg/Library/UniXNULib/UniXNULib.inf
+@@ -17,6 +17,7 @@
+   Internal.h
+   Boot.c
+   Config.c
++  EntryIcons.c
+   Font.c
+   FontOcLike.c
+   Inject.c
+diff --git a/scripts/unixnu/payload.py b/scripts/unixnu/payload.py
+index d0431bc..0ff5b97 100644
+--- a/scripts/unixnu/payload.py
++++ b/scripts/unixnu/payload.py
+@@ -262,9 +262,22 @@ def build(ctx, kernel=None):
+     ui_block = f'[ui]\ntheme = "{theme}"\n' if theme != 'default' else ''
+     initrd = 'initrd = "Payloads/scratch-data.img"\n' if data else ''
+     loader = '' if spec.get('loader', 'firmware') == 'firmware' else '[[driver]]\npath = "Payloads/DarwinBoot.efi"\n'
++    # `icon` turns an entry into an icon tile of the landscape menu (UniXNULib EntryIcons.c: "apple", "xiaomi").
++    icon = spec.get('icon')
++    icon_block = f'icon = "{icon}"\n' if icon else ''
+     config = (f'version = 1\n[boot]\ntimeout = {spec.get("timeout", 3)}\ndefault = "xnu"\n{ui_block}[kits]\nautoload = false\n{loader}'
+-              f'[[entry]]\nid = "xnu"\ntitle = "{spec.get("title", "UniXNU")}"\ntype = "xnu"\npath = "Payloads/kernel.macho"\n{initrd}'
++              f'[[entry]]\nid = "xnu"\ntitle = "{spec.get("title", "UniXNU")}"\n{icon_block}type = "xnu"\npath = "Payloads/kernel.macho"\n{initrd}'
+               f'args = "{line}"\n')
++    # A second operating system behind the same kernel: its entry appends boot arguments (e.g. native-ufs-slot=1) that make
++    # the kernel hand the boot slot over and reset before anything of this system is mounted.
++    android = spec.get('android')
++    if android:
++        aicon = android.get('icon')
++        aicon_block = f'icon = "{aicon}"\n' if aicon else ''
++        aline = check_args([*arguments, *android.get('args', [])]) if android.get('args') else line
++        log(f'android entry args: {aline}')
++        config += (f'[[entry]]\nid = "android"\ntitle = {json.dumps(android.get("title", "Android"))}\n{aicon_block}'
++                   f'type = "xnu"\npath = "Payloads/kernel.macho"\n{initrd}args = "{aline}"\n')
+     install = spec.get('install')
+     if install:
+         if not data:
