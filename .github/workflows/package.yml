@@ -204,6 +204,18 @@ jobs:
           [ -x "$IPSW_BIN/ipsw" ]
           echo "$IPSW_BIN" >> "$GITHUB_PATH"
 
+          # NativeMetal shader compilation needs glslangValidator; Homebrew's
+          # glslang formula builds from source on Intel macOS 26, so use the
+          # official Khronos macOS universal prebuilt instead.
+          GLSLANG_TAR="$RUNNER_TEMP/glslang-16.7.0-macos-universal-release.tar.gz"
+          curl -fL --retry 3 --connect-timeout 30 -o "$GLSLANG_TAR" \
+            https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz
+          GLSLANG_BIN="$(pwd)/glslang-bin"
+          mkdir -p "$GLSLANG_BIN"
+          tar -xzf "$GLSLANG_TAR" -C "$GLSLANG_BIN" bin
+          [ -x "$GLSLANG_BIN/bin/glslangValidator" ]
+          echo "$GLSLANG_BIN/bin" >> "$GITHUB_PATH"
+
           # Fail fast, naming the tool, before building.
           ok=1
           for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
@@ -214,6 +226,7 @@ jobs:
             [ -x "$LLVM_BIN/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
           done
           [ -x "$IPSW_BIN/ipsw" ] || { echo "missing tool: ipsw"; ok=0; }
+          [ -x "$GLSLANG_BIN/bin/glslangValidator" ] || { echo "missing tool: glslangValidator"; ok=0; }
           [ "$ok" = 1 ]
 
       - name: platform seed
