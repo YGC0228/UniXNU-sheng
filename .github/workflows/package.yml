@@ -216,6 +216,13 @@ jobs:
           [ -x "$GLSLANG_BIN/bin/glslangValidator" ]
           echo "$GLSLANG_BIN/bin" >> "$GITHUB_PATH"
 
+          # NativeMetal Rust uses -Z build-std, which needs the rust-src component
+          # of the selected host toolchain; and its host check looks for
+          # llvm-objcopy on PATH (not CLANG_BIN).
+          "$HOME/.cargo/bin/rustup" component add rust-src
+          ln -sf "$LLVM_BIN/llvm-objcopy" "$IPSW_BIN/llvm-objcopy"
+          [ -x "$IPSW_BIN/llvm-objcopy" ]
+
           # Fail fast, naming the tool, before building.
           ok=1
           for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
@@ -226,6 +233,7 @@ jobs:
             [ -x "$LLVM_BIN/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
           done
           [ -x "$IPSW_BIN/ipsw" ] || { echo "missing tool: ipsw"; ok=0; }
+          [ -x "$IPSW_BIN/llvm-objcopy" ] || { echo "missing tool: llvm-objcopy"; ok=0; }
           [ -x "$GLSLANG_BIN/bin/glslangValidator" ] || { echo "missing tool: glslangValidator"; ok=0; }
           [ "$ok" = 1 ]
 
