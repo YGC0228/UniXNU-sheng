@@ -225,8 +225,24 @@ jobs:
           fi
           export PATH="$HOME/.cargo/bin:$PATH"
           "$HOME/.cargo/bin/rustup" component add rust-src
-          # Its host check looks for llvm-objcopy on PATH (not CLANG_BIN).
-          ln -sf "$LLVM_BIN/llvm-objcopy" "$IPSW_BIN/llvm-objcopy"
+          # UniXNU's MachO driver build calls `llvm-objcopy --globalize-symbol`,
+          # which only landed in LLVM 20 (Dec 2024); LLVM 19.1.7 above is for the
+          # UEFI/CLANGPDB toolchain only. Fetch an LLVM 22 llvm-objcopy for osx-64
+          # from conda-forge via micromamba and expose it as `llvm-objcopy` on PATH
+          # (NativeMetal's host check and the kernel build scripts both look there).
+          MAMBA_TAR="$RUNNER_TEMP/micromamba-osx64.tar.bz2"
+          curl -fL --retry 3 --connect-timeout 30 -o "$MAMBA_TAR" \
+            https://micro.mamba.pm/api/micromamba/osx-64/latest
+          MAMBA_DIR="$RUNNER_TEMP/mamba-bin"
+          mkdir -p "$MAMBA_DIR"
+          tar -xjf "$MAMBA_TAR" -C "$MAMBA_DIR" bin/micromamba
+          export MAMBA_ROOT_PREFIX="$RUNNER_TEMP/mamba-root"
+          LLVM22_PREFIX="$RUNNER_TEMP/llvm22-env"
+          "$MAMBA_DIR/bin/micromamba" create -y -p "$LLVM22_PREFIX" \
+            -c conda-forge --override-channels llvm-tools-22=22.1.8
+          [ -x "$LLVM22_PREFIX/bin/llvm-objcopy-22" ]
+          "$LLVM22_PREFIX/bin/llvm-objcopy-22" --version | grep -q '22\.1\.8'
+          ln -sf "$LLVM22_PREFIX/bin/llvm-objcopy-22" "$IPSW_BIN/llvm-objcopy"
           [ -x "$IPSW_BIN/llvm-objcopy" ]
 
           # Fail fast, naming the tool, before building.
