@@ -244,6 +244,12 @@ jobs:
           "$LLVM22_PREFIX/bin/llvm-objcopy-22" --version | grep -q '22\.1\.8'
           ln -sf "$LLVM22_PREFIX/bin/llvm-objcopy-22" "$IPSW_BIN/llvm-objcopy"
           [ -x "$IPSW_BIN/llvm-objcopy" ]
+          # build-adreno740-accelerator.py resolves llvm-objcopy through
+          # `brew --prefix llvm`/bin directly instead of PATH.
+          BREW_LLVM_BIN="$(brew --prefix llvm)/bin"
+          sudo mkdir -p "$BREW_LLVM_BIN"
+          sudo ln -sf "$LLVM22_PREFIX/bin/llvm-objcopy-22" "$BREW_LLVM_BIN/llvm-objcopy"
+          [ -x "$BREW_LLVM_BIN/llvm-objcopy" ]
 
           # Fail fast, naming the tool, before building.
           ok=1
@@ -256,6 +262,7 @@ jobs:
           done
           [ -x "$IPSW_BIN/ipsw" ] || { echo "missing tool: ipsw"; ok=0; }
           [ -x "$IPSW_BIN/llvm-objcopy" ] || { echo "missing tool: llvm-objcopy"; ok=0; }
+          [ -x "$BREW_LLVM_BIN/llvm-objcopy" ] || { echo "missing tool: brew-prefix llvm-objcopy"; ok=0; }
           [ -x "$GLSLANG_BIN/bin/glslangValidator" ] || { echo "missing tool: glslangValidator"; ok=0; }
           [ "$ok" = 1 ]
 
