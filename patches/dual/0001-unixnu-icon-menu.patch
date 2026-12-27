@@ -112,7 +112,7 @@ index e3a1220..aef2579 100644
  // Menu (Menu.c)
  // ---------------------------------------------------------------------------
 diff --git a/package/UniXNUPkg/Library/UniXNULib/Ui.c b/package/UniXNUPkg/Library/UniXNULib/Ui.c
-index 30cbb96..8b5ea74 100644
+index 30cbb96..f525240 100644
 --- a/package/UniXNUPkg/Library/UniXNULib/Ui.c
 +++ b/package/UniXNUPkg/Library/UniXNULib/Ui.c
 @@ -23,6 +23,10 @@ STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mRule        = PIXEL (0x26, 0x2A, 0x
@@ -126,7 +126,7 @@ index 30cbb96..8b5ea74 100644
  
  //
  // Rows of the status area (UniXNUUiDrawStatus Line numbers).
-@@ -146,6 +150,297 @@ DrawCentered (
+@@ -146,6 +150,384 @@ DrawCentered (
    DrawText (Ui, (Ui->Width - W) / 2, Y, Text, Scale, Foreground, mBackground, Ui->Width);
  }
  
@@ -352,9 +352,45 @@ index 30cbb96..8b5ea74 100644
 +  FreePool (Buffer);
 +}
 +
++STATIC
++VOID
++SampleIconPixel (
++  IN  CONST UNIXNU_ICON_BITMAP          *Bitmap,
++  IN  UINTN                              X,
++  IN  UINTN                              Y,
++  OUT UINTN                              *Red,
++  OUT UINTN                              *Green,
++  OUT UINTN                              *Blue,
++  OUT UINTN                              *Alpha
++  )
++{
++  CHAR8                                 Ch;
++  UINTN                                 Code;
++  UINTN                                 Pal;
++  CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL   *Pix;
++
++  *Red = *Green = *Blue = *Alpha = 0;
++  Ch   = Bitmap->Rows[Y][X];
++  if (Ch == '.') {
++    return;
++  }
++  Code   = Base64Digit (Ch);
++  Pal    = Code >> 3;
++  *Alpha = ((Code & 7) * 15 + 3) / 7;
++  if ((*Alpha == 0) || (Pal >= Bitmap->PaletteCount)) {
++    *Alpha = 0;
++    return;
++  }
++  Pix    = &Bitmap->Palette[Pal];
++  *Red   = Pix->Red;
++  *Green = Pix->Green;
++  *Blue  = Pix->Blue;
++}
++
 +//
 +// Draw the high-resolution anti-aliased bitmap of Icon scaled to Dim x Dim
-+// with its top-left at (X, Y), alpha blended over Background in one Blt.
++// with its top-left at (X, Y), using bilinear interpolation and alpha blending
++// over Background in one Blt.
 +//
 +STATIC
 +VOID
@@ -368,16 +404,32 @@ index 30cbb96..8b5ea74 100644
 +  )
 +{
 +  CONST UNIXNU_ICON_BITMAP      *Bitmap;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL *Buffer;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Out;
 +  UINTN                         Size;
 +  UINTN                         Row;
 +  UINTN                         Col;
-+  UINTN                         Sy;
-+  UINTN                         Sx;
-+  UINTN                         Code;
-+  UINTN                         Pal;
-+  UINTN                         Alpha;
-+  CHAR8                         Ch;
-+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL *Buffer;
++  UINTN                         Row2;
++  UINTN                         Col2;
++  UINTN                         Fx;
++  UINTN                         Fy;
++  UINTN                         X0;
++  UINTN                         X1;
++  UINTN                         Y0;
++  UINTN                         Y1;
++  UINTN                         Wx;
++  UINTN                         Wy;
++  UINTN                         W;
++  UINTN                         SR;
++  UINTN                         SG;
++  UINTN                         SB;
++  UINTN                         SA;
++  UINTN                         SumA;
++  UINTN                         SumR;
++  UINTN                         SumG;
++  UINTN                         SumB;
++  UINTN                         Den;
++  UINTN                         MaxCoord;
 +
 +  if (Dim == 0) {
 +    return;
@@ -397,23 +449,58 @@ index 30cbb96..8b5ea74 100644
 +    return;
 +  }
 +
++  Den      = 15 * 65536;
++  MaxCoord = (Size - 1) * 256;
 +  for (Row = 0; Row < Dim; Row++) {
-+    Sy = (Row * Size) / Dim;
++    Fy = ((2 * Row + 1) * Size * 256) / (2 * Dim);
++    Fy = (Fy > 128) ? (Fy - 128) : 0;
++    if (Fy > MaxCoord) {
++      Fy = MaxCoord;
++    }
++    Y0 = Fy / 256;
++    Y1 = MIN (Y0 + 1, Size - 1);
++    Wy = Fy % 256;
++
 +    for (Col = 0; Col < Dim; Col++) {
-+      Sx = (Col * Size) / Dim;
-+      Ch = Bitmap->Rows[Sy][Sx];
-+      if (Ch == '.') {
-+        Buffer[Row * Dim + Col] = Background;
-+        continue;
++      Fx = ((2 * Col + 1) * Size * 256) / (2 * Dim);
++      Fx = (Fx > 128) ? (Fx - 128) : 0;
++      if (Fx > MaxCoord) {
++        Fx = MaxCoord;
 +      }
-+      Code  = Base64Digit (Ch);
-+      Pal   = Code >> 3;
-+      Alpha = ((Code & 7) * 15 + 3) / 7;
-+      if ((Alpha > 0) && (Pal < Bitmap->PaletteCount)) {
-+        Buffer[Row * Dim + Col] = BlendPixel (Bitmap->Palette[Pal], Background, Alpha);
-+      } else {
-+        Buffer[Row * Dim + Col] = Background;
++      X0 = Fx / 256;
++      X1 = MIN (X0 + 1, Size - 1);
++      Wx = Fx % 256;
++
++      SumA = 0;
++      SumR = 0;
++      SumG = 0;
++      SumB = 0;
++      for (Row2 = 0; Row2 < 2; Row2++) {
++        for (Col2 = 0; Col2 < 2; Col2++) {
++          W = ((Col2 == 0) ? (256 - Wx) : Wx) * ((Row2 == 0) ? (256 - Wy) : Wy);
++          SampleIconPixel (
++            Bitmap,
++            (Col2 == 0) ? X0 : X1,
++            (Row2 == 0) ? Y0 : Y1,
++            &SR,
++            &SG,
++            &SB,
++            &SA
++            );
++          if (SA > 0) {
++            SumA += W * SA;
++            SumR += W * SA * SR;
++            SumG += W * SA * SG;
++            SumB += W * SA * SB;
++          }
++        }
 +      }
++
++      Out.Blue     = (UINT8) ((SumB + Background.Blue  * (Den - SumA) + Den / 2) / Den);
++      Out.Green    = (UINT8) ((SumG + Background.Green * (Den - SumA) + Den / 2) / Den);
++      Out.Red      = (UINT8) ((SumR + Background.Red   * (Den - SumA) + Den / 2) / Den);
++      Out.Reserved = 0;
++      Buffer[Row * Dim + Col] = Out;
 +    }
 +  }
 +
@@ -424,7 +511,7 @@ index 30cbb96..8b5ea74 100644
  // ---------------------------------------------------------------------------
  // Text console
  // ---------------------------------------------------------------------------
-@@ -708,6 +1003,139 @@ UniXNUUiInit (
+@@ -708,6 +1090,139 @@ UniXNUUiInit (
    }
  }
  
@@ -564,7 +651,7 @@ index 30cbb96..8b5ea74 100644
  VOID
  UniXNUUiDrawFrame (
    IN UNIXNU_UI      *Ui,
-@@ -795,6 +1223,12 @@ UniXNUUiDrawFrame (
+@@ -795,6 +1310,12 @@ UniXNUUiDrawFrame (
    DrawCentered (Ui, Y, Line, Ui->Scale, mDim);
    Y += Ch + Ch / 2;
    Ui->ContentTop = Y;
@@ -577,7 +664,7 @@ index 30cbb96..8b5ea74 100644
  
    //
    // Menu box: wide enough for the longest title plus the type tag.
-@@ -828,6 +1262,162 @@ UniXNUUiDrawFrame (
+@@ -828,6 +1349,162 @@ UniXNUUiDrawFrame (
    }
  }
  
@@ -740,7 +827,7 @@ index 30cbb96..8b5ea74 100644
  VOID
  UniXNUUiDrawEntry (
    IN UNIXNU_UI      *Ui,
-@@ -875,6 +1465,16 @@ UniXNUUiDrawEntry (
+@@ -875,6 +1552,16 @@ UniXNUUiDrawEntry (
      return;
    }
  
