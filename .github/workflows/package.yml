@@ -193,6 +193,17 @@ jobs:
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
 
+          # Homebrew has no x86_64 bottle for blacktop/tap/ipsw on macOS 26,
+          # but `unixnu release` needs `ipsw fw aea --key` to fetch AEA keys.
+          IPSW_TAR="$RUNNER_TEMP/ipsw-3.1.763-macOS-x86_64.tar.gz"
+          curl -fL --retry 3 --connect-timeout 30 -o "$IPSW_TAR" \
+            https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_x86_64.tar.gz
+          IPSW_BIN="$(pwd)/ipsw-bin"
+          mkdir -p "$IPSW_BIN"
+          tar -xzf "$IPSW_TAR" -C "$IPSW_BIN" ipsw
+          [ -x "$IPSW_BIN/ipsw" ]
+          echo "$IPSW_BIN" >> "$GITHUB_PATH"
+
           # Fail fast, naming the tool, before building.
           ok=1
           for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
@@ -202,6 +213,7 @@ jobs:
           for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
             [ -x "$LLVM_BIN/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
           done
+          [ -x "$IPSW_BIN/ipsw" ] || { echo "missing tool: ipsw"; ok=0; }
           [ "$ok" = 1 ]
 
       - name: platform seed
