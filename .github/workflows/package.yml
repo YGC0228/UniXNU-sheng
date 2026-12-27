@@ -169,7 +169,7 @@ jobs:
           # macOS 26 Intel already ships cmake 4.4.3, ninja, pkgconf, zstd, openssl@3,
           # rustup stable and Xcode CLT; installing llvm/cmake/rustup upgrades stalls
           # on source builds. Only pull the missing helper formulas (prebuilt bottles).
-          brew install dtc mtools bison unifdef glslang
+          brew install dtc mtools bison unifdef
           LLVM_PREFIX="$(brew --prefix llvm@20)"
           BISON_PREFIX="$(brew --prefix bison)"
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
