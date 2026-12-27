@@ -166,9 +166,9 @@ jobs:
           HOMEBREW_NO_INSTALL_UPGRADE: 1
         run: |
           set -x
-          # macOS 26 Intel already ships cmake 4.4.3, ninja, pkgconf, zstd, openssl@3,
-          # rustup stable and Xcode CLT; installing llvm/cmake/rustup upgrades stalls
-          # on source builds. Only pull the missing helper formulas (prebuilt bottles).
+          # macOS 26 Intel already ships cmake 4.4.3, ninja, pkgconf, zstd, openssl@3
+          # and Xcode CLT; installing llvm/cmake upgrades stalls on source builds.
+          # Only pull the missing helper formulas (prebuilt bottles).
           brew install dtc mtools bison unifdef
           BISON_PREFIX="$(brew --prefix bison)"
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
@@ -216,10 +216,16 @@ jobs:
           [ -x "$GLSLANG_BIN/bin/glslangValidator" ]
           echo "$GLSLANG_BIN/bin" >> "$GITHUB_PATH"
 
-          # NativeMetal Rust uses -Z build-std, which needs the rust-src component
-          # of the selected host toolchain; and its host check looks for
-          # llvm-objcopy on PATH (not CLANG_BIN).
+          # NativeMetal Rust uses -Z build-std, which needs rustup/cargo/rustc plus
+          # the rust-src component; macos-26-intel has no preinstalled rustup in
+          # $HOME/.cargo/bin, so install the official minimal stable toolchain.
+          if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
           "$HOME/.cargo/bin/rustup" component add rust-src
+          # Its host check looks for llvm-objcopy on PATH (not CLANG_BIN).
           ln -sf "$LLVM_BIN/llvm-objcopy" "$IPSW_BIN/llvm-objcopy"
           [ -x "$IPSW_BIN/llvm-objcopy" ]
 
