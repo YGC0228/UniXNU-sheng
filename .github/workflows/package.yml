@@ -170,17 +170,26 @@ jobs:
           # rustup stable and Xcode CLT; installing llvm/cmake/rustup upgrades stalls
           # on source builds. Only pull the missing helper formulas (prebuilt bottles).
           brew install dtc mtools bison unifdef
-          LLVM_PREFIX="$(brew --prefix llvm@20)"
           BISON_PREFIX="$(brew --prefix bison)"
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
           {
             echo "$HOME/.cargo/bin"
             echo "$BISON_PREFIX/bin"
           } >> "$GITHUB_PATH"
+          # Intel macOS 26 has no Homebrew llvm@20 bottle (source build stalls).
+          # Use the official LLVM 19.1.7 X64 macOS prebuilt for CLANGPDB/UEFI tools.
+          LLVM_ARCHIVE="$RUNNER_TEMP/LLVM-19.1.7-macOS-X64.tar.xz"
+          curl -fL --retry 3 --connect-timeout 30 -o "$LLVM_ARCHIVE" \
+            https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-macOS-X64.tar.xz
+          LLVM_EXTRACT="$RUNNER_TEMP/llvm-x64"
+          mkdir -p "$LLVM_EXTRACT"
+          tar -xJf "$LLVM_ARCHIVE" -C "$LLVM_EXTRACT"
+          LLVM_BIN="$(dirname "$(find "$LLVM_EXTRACT" -maxdepth 4 -type f -name lld-link | head -n 1)")"
+          [ -x "$LLVM_BIN/lld-link" ]
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
           for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy lld-link; do
-            ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
+            ln -sf "$LLVM_BIN/$name" "$TOOLCHAIN_DIR/$name"
           done
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
