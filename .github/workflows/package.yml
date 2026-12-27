@@ -184,14 +184,12 @@ jobs:
           LLVM_EXTRACT="$RUNNER_TEMP/llvm-x64"
           mkdir -p "$LLVM_EXTRACT"
           tar -xJf "$LLVM_ARCHIVE" -C "$LLVM_EXTRACT"
-          LLVM_BIN="$(dirname "$(find "$LLVM_EXTRACT" -maxdepth 4 -type f -name lld-link | head -n 1)")"
+          # lld-link / clang / llvm-lib are relative symlinks in the official tarball;
+          # point CLANG_BIN at the extracted bin directory so those symlinks resolve.
+          LLVM_BIN="$(dirname "$(find "$LLVM_EXTRACT" -maxdepth 4 -name lld-link | head -n 1)")"
           [ -x "$LLVM_BIN/lld-link" ]
-          TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
-          mkdir -p "$TOOLCHAIN_DIR"
-          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy lld-link; do
-            ln -sf "$LLVM_BIN/$name" "$TOOLCHAIN_DIR/$name"
-          done
-          echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
+          [ -x "$LLVM_BIN/clang" ]
+          echo "CLANG_BIN=$LLVM_BIN/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
 
@@ -202,7 +200,7 @@ jobs:
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
           done
           for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
-            [ -x "$TOOLCHAIN_DIR/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
+            [ -x "$LLVM_BIN/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
           done
           [ "$ok" = 1 ]
 
