@@ -1,5 +1,5 @@
 diff --git a/package/UniXNUPkg/Library/UniXNULib/Config.c b/package/UniXNUPkg/Library/UniXNULib/Config.c
-index 59db487..e156444 100644
+index 59db487..1e56790 100644
 --- a/package/UniXNUPkg/Library/UniXNULib/Config.c
 +++ b/package/UniXNUPkg/Library/UniXNULib/Config.c
 @@ -1112,6 +1112,7 @@ AddEntry (
@@ -10,7 +10,7 @@ index 59db487..e156444 100644
    CONST CHAR8  *Path;
    TOML_NODE    *List;
    TOML_NODE    *Item;
-@@ -1157,6 +1158,17 @@ AddEntry (
+@@ -1157,6 +1158,19 @@ AddEntry (
      ConfigError (Config, "%a: unknown type '%a'", Origin, Type);
    }
  
@@ -18,6 +18,8 @@ index 59db487..e156444 100644
 +  if (Icon != NULL) {
 +    if (AsciiStrCmp (Icon, "apple") == 0) {
 +      Entry->Icon = UniXNUIconApple;
++    } else if (AsciiStrCmp (Icon, "hyperos") == 0) {
++      Entry->Icon = UniXNUIconHyperos;
 +    } else if (AsciiStrCmp (Icon, "xiaomi") == 0) {
 +      Entry->Icon = UniXNUIconXiaomi;
 +    } else {
@@ -28,120 +30,34 @@ index 59db487..e156444 100644
    Path = TomlGetString (Table, "path", NULL);
    if ((Entry->Type != UniXNUEntryAction) && (Path == NULL)) {
      ConfigError (Config, "%a: needs 'path'", Origin);
-diff --git a/package/UniXNUPkg/Library/UniXNULib/EntryIcons.c b/package/UniXNUPkg/Library/UniXNULib/EntryIcons.c
-new file mode 100644
-index 0000000..e78875c
---- /dev/null
-+++ b/package/UniXNUPkg/Library/UniXNULib/EntryIcons.c
-@@ -0,0 +1,89 @@
-+/** @file
-+  Entry icon bitmaps for the landscape tile menu.
-+
-+  Each icon is 24 rows of 24 characters: '.' is transparent, 'W' white and
-+  'O' orange. Ui.c scales every character to a square block of pixels.
-+
-+  Copyright (c) 2026, UniXNU contributors. All rights reserved.
-+  SPDX-License-Identifier: BSD-2-Clause-Patent
-+**/
-+
-+#include "Internal.h"
-+
-+//
-+// Apple silhouette for the macOS entry.
-+//
-+STATIC CONST CHAR8 *CONST  mIconApple[UNIXNU_ICON_SIZE] = {
-+  "........................",
-+  "...............WWWW.....",
-+  ".............WWWWWWW....",
-+  "............WWWWWWWW....",
-+  "...........WWWWWWW......",
-+  "....WWWWW..WWWWW........",
-+  "...WWWWWWWWWWWW.........",
-+  "..WWWWWWWWWWWWWWWWW.....",
-+  "..WWWWWWWWWWWWWWWWWW....",
-+  ".WWWWWWWWWWWWWWWWWWW....",
-+  ".WWWWWWWWWWWWWWWWWWWW...",
-+  ".WWWWWWWWWWWWWWWWWWWWW..",
-+  ".WWWWWWWWWWWWWWWW...WW..",
-+  ".WWWWWWWWWWWWWWWW..WWW..",
-+  ".WWWWWWWWWWWWWWWWWWWWW..",
-+  ".WWWWWWWWWWWWWWWWWWWW...",
-+  "..WWWWWWWWWWWWWWWWWWW...",
-+  "..WWWWWWWWWWWWWWWWWW....",
-+  "...WWWWWWWWWWWWWWWW.....",
-+  "....WWWWW....WWWWW......",
-+  ".....WWW......WWW.......",
-+  "........................",
-+  "........................",
-+  "........................"
-+};
-+
-+//
-+// Xiaomi orange square with the white "mi" mark for the Android entry.
-+//
-+STATIC CONST CHAR8 *CONST  mIconXiaomi[UNIXNU_ICON_SIZE] = {
-+  "...OOOOOOOOOOOOOOOOOO...",
-+  "..OOOOOOOOOOOOOOOOOOOO..",
-+  ".OOOOOOOOOOOOOOOOOOOOOO.",
-+  "OOOOOOOOOOOOOOOOOOOOOOOO",
-+  "OOOOOOOOOOOOOOOOOOOOOOOO",
-+  "OOOOOOOOOOOOOOOOOOOOOOOO",
-+  "OOOOOOOOOOOOOOOOOOOOOOOO",
-+  "OOOOOWWWWWWWWWWOOWWOOOOO",
-+  "OOOOOWWWWWWWWWWOOWWOOOOO",
-+  "OOOOOWWOOWWOOWWOOOOOOOOO",
-+  "OOOOOWWOOWWOOWWOOWWOOOOO",
-+  "OOOOOWWOOWWOOWWOOWWOOOOO",
-+  "OOOOOWWOOWWOOWWOOWWOOOOO",
-+  "OOOOOWWOOWWOOWWOOWWOOOOO",
-+  "OOOOOWWOOWWOOWWOOWWOOOOO",
-+  "OOOOOWWOOWWOOWWOOWWOOOOO",
-+  "OOOOOWWOOWWOOWWOOWWOOOOO",
-+  "OOOOOOOOOOOOOOOOOOOOOOOO",
-+  "OOOOOOOOOOOOOOOOOOOOOOOO",
-+  "OOOOOOOOOOOOOOOOOOOOOOOO",
-+  "OOOOOOOOOOOOOOOOOOOOOOOO",
-+  ".OOOOOOOOOOOOOOOOOOOOOO.",
-+  "..OOOOOOOOOOOOOOOOOOOO..",
-+  "...OOOOOOOOOOOOOOOOOO..."
-+};
-+
-+CONST CHAR8 *CONST *
-+UniXNUIconBitmap (
-+  IN  UNIXNU_ICON  Icon,
-+  OUT UINTN        *Size
-+  )
-+{
-+  *Size = UNIXNU_ICON_SIZE;
-+  switch (Icon) {
-+    case UniXNUIconApple:
-+      return mIconApple;
-+    case UniXNUIconXiaomi:
-+      return mIconXiaomi;
-+    default:
-+      *Size = 0;
-+      return NULL;
-+  }
-+}
 diff --git a/package/UniXNUPkg/Library/UniXNULib/Internal.h b/package/UniXNUPkg/Library/UniXNULib/Internal.h
-index e3a1220..85471fb 100644
+index e3a1220..aef2579 100644
 --- a/package/UniXNUPkg/Library/UniXNULib/Internal.h
 +++ b/package/UniXNUPkg/Library/UniXNULib/Internal.h
-@@ -206,10 +206,23 @@ typedef enum {
+@@ -206,10 +206,32 @@ typedef enum {
    UniXNUActionTools
  } UNIXNU_ACTION;
  
 +//
-+// Entry icon: a 24x24 bitmap (EntryIcons.c) that turns the entry into a tile
-+// of the landscape menu. None keeps the entry in the text row list.
++// Entry icon: a high-resolution anti-aliased bitmap (EntryIcons.c) that turns
++// the entry into a tile of the landscape menu. None keeps the entry in the
++// text row list.
 +//
 +typedef enum {
 +  UniXNUIconNone,
 +  UniXNUIconApple,
++  UniXNUIconHyperos,
 +  UniXNUIconXiaomi
 +} UNIXNU_ICON;
 +
-+#define UNIXNU_ICON_SIZE  24
++#define UNIXNU_ICON_SIZE  64
++
++typedef struct {
++  UINTN                           Size;
++  CONST CHAR8 *CONST              *Rows;
++  CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL *Palette;
++  UINTN                           PaletteCount;
++} UNIXNU_ICON_BITMAP;
 +
  typedef struct {
    CHAR8            *Id;
@@ -151,7 +67,18 @@ index e3a1220..85471fb 100644
    UNIXNU_ACTION        Action;
    EFI_HANDLE       Volume;      ///< Volume for Path/Dtb/Initrd.
    CHAR16           *Path;       ///< "\\EFI\\x.efi" or "fv:<GUID>".
-@@ -543,6 +556,17 @@ typedef struct {
+@@ -502,6 +524,10 @@ UniXNUBootEntry (
+ 
+ extern CONST UINT8  gCaFontGlyphs[95][UNIXNU_GLYPH_HEIGHT];
+ 
++#define UNIXNU_SMOOTH_GLYPH_WIDTH   12
++#define UNIXNU_SMOOTH_GLYPH_HEIGHT  18
++extern CONST CHAR8  gSmoothGlyphs[95][UNIXNU_SMOOTH_GLYPH_WIDTH * UNIXNU_SMOOTH_GLYPH_HEIGHT + 1];
++
+ #define UNIXNU_OC_GLYPH_WIDTH        6
+ #define UNIXNU_OC_GLYPH_HEIGHT       7
+ #define UNIXNU_OC_MENU_GLYPH_HEIGHT  10
+@@ -543,6 +569,17 @@ typedef struct {
    UINTN                           ContentTop;       ///< Top of the plugin content region.
    UINTN                           ContentBottom;    ///< Bottom of the plugin content region.
    UINTN                           VisibleRows;
@@ -169,43 +96,265 @@ index e3a1220..85471fb 100644
    UINTN                           TextColumns;      ///< Text mode only.
    UINTN                           TextRows;
    CHAR16                          Info[96];         ///< Injection summary line.
-@@ -624,6 +648,16 @@ UniXNULogoRender (
+@@ -624,6 +661,14 @@ UniXNULogoRender (
    IN  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Background
    );
  
 +/**
-+  Return the 24 text rows of an entry icon: '.' is transparent, 'W' white and
-+  'O' orange. Returns NULL and Size 0 when Icon has no bitmap.
++  Return the anti-aliased bitmap of an entry icon, or NULL when Icon has none.
 +**/
-+CONST CHAR8 *CONST *
++CONST UNIXNU_ICON_BITMAP *
 +UniXNUIconBitmap (
-+  IN  UNIXNU_ICON  Icon,
-+  OUT UINTN        *Size
++  IN  UNIXNU_ICON  Icon
 +  );
 +
  // ---------------------------------------------------------------------------
  // Menu (Menu.c)
  // ---------------------------------------------------------------------------
 diff --git a/package/UniXNUPkg/Library/UniXNULib/Ui.c b/package/UniXNUPkg/Library/UniXNULib/Ui.c
-index 30cbb96..dc032c1 100644
+index 30cbb96..8b5ea74 100644
 --- a/package/UniXNUPkg/Library/UniXNULib/Ui.c
 +++ b/package/UniXNUPkg/Library/UniXNULib/Ui.c
-@@ -23,6 +23,8 @@ STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mRule        = PIXEL (0x26, 0x2A, 0x
+@@ -23,6 +23,10 @@ STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mRule        = PIXEL (0x26, 0x2A, 0x
  STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mMarker      = PIXEL (0xFF, 0xFF, 0xFF);
  STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBadge       = PIXEL (0x26, 0x2A, 0x31);
  STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mBadgeOn     = PIXEL (0x1B, 0x44, 0xA6);
-+STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mIconWhite   = PIXEL (0xF2, 0xF3, 0xF5);
-+STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mIconOrange  = PIXEL (0xFF, 0x69, 0x00);
++STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mTileBg      = PIXEL (0x17, 0x1B, 0x22);
++STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mTileBgOn    = PIXEL (0x20, 0x2C, 0x48);
++STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mTileEdge    = PIXEL (0x2D, 0x33, 0x3E);
++STATIC CONST EFI_GRAPHICS_OUTPUT_BLT_PIXEL  mTileEdgeOn  = PIXEL (0x78, 0xA0, 0xFF);
  
  //
  // Rows of the status area (UniXNUUiDrawStatus Line numbers).
-@@ -146,6 +148,79 @@ DrawCentered (
+@@ -146,6 +150,297 @@ DrawCentered (
    DrawText (Ui, (Ui->Width - W) / 2, Y, Text, Scale, Foreground, mBackground, Ui->Width);
  }
  
 +//
-+// Draw the 24x24 bitmap of Icon on Background with its top-left at (X, Y),
-+// every bitmap pixel a Px by Px block, in one Blt.
++// Alpha blending helpers for smooth icons and anti-aliased title text.
++//
++STATIC
++EFI_GRAPHICS_OUTPUT_BLT_PIXEL
++BlendPixel (
++  IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Fg,
++  IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Bg,
++  IN UINTN                          Alpha
++  )
++{
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Out;
++  UINTN                          Inv;
++
++  Alpha = MIN (Alpha, 15);
++  Inv   = 15 - Alpha;
++  Out.Blue     = (UINT8) ((Fg.Blue * Alpha + Bg.Blue * Inv + 7) / 15);
++  Out.Green    = (UINT8) ((Fg.Green * Alpha + Bg.Green * Inv + 7) / 15);
++  Out.Red      = (UINT8) ((Fg.Red * Alpha + Bg.Red * Inv + 7) / 15);
++  Out.Reserved = 0;
++  return Out;
++}
++
++STATIC
++UINTN
++HexDigit (
++  IN CHAR8  Ch
++  )
++{
++  if ((Ch >= '0') && (Ch <= '9')) {
++    return (UINTN) (Ch - '0');
++  }
++  if ((Ch >= 'A') && (Ch <= 'F')) {
++    return (UINTN) (Ch - 'A') + 10;
++  }
++  return 0;
++}
++
++STATIC
++UINTN
++Base64Digit (
++  IN CHAR8  Ch
++  )
++{
++  if ((Ch >= '0') && (Ch <= '9')) {
++    return (UINTN) (Ch - '0');
++  }
++  if ((Ch >= 'A') && (Ch <= 'Z')) {
++    return (UINTN) (Ch - 'A') + 10;
++  }
++  if ((Ch >= 'a') && (Ch <= 'z')) {
++    return (UINTN) (Ch - 'a') + 36;
++  }
++  if (Ch == '-') {
++    return 62;
++  }
++  if (Ch == '_') {
++    return 63;
++  }
++  return 0;
++}
++
++//
++// Draw smooth 12x18 anti-aliased text (SmoothFont.c) at (X, Y), scaled by
++// Scale, blending each coverage level over Background in one Blt.
++//
++STATIC
++UINTN
++DrawSmoothText (
++  IN UNIXNU_UI                          *Ui,
++  IN UINTN                          X,
++  IN UINTN                          Y,
++  IN CONST CHAR16                   *Text,
++  IN UINTN                          Scale,
++  IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Foreground,
++  IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Background,
++  IN UINTN                          MaxWidth
++  )
++{
++  UINTN                          Len;
++  UINTN                          Cw;
++  UINTN                          Ch;
++  UINTN                          W;
++  UINTN                          Index;
++  UINTN                          Row;
++  UINTN                          Col;
++  UINTN                          Sy;
++  UINTN                          Sx;
++  UINTN                          C;
++  UINTN                          Alpha;
++  UINTN                          Base;
++  CONST CHAR8                    *Glyph;
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *Buffer;
++
++  Cw  = UNIXNU_SMOOTH_GLYPH_WIDTH * Scale;
++  Ch  = UNIXNU_SMOOTH_GLYPH_HEIGHT * Scale;
++  Len = StrLen (Text);
++  if ((MaxWidth > 0) && (Len * Cw > MaxWidth)) {
++    Len = MaxWidth / Cw;
++  }
++  if ((Len == 0) || (X >= Ui->Width) || (Y >= Ui->Height) || (Ch > Ui->Height - Y)) {
++    return 0;
++  }
++  Len = MIN (Len, (Ui->Width - X) / Cw);
++  W   = Len * Cw;
++  if (W == 0) {
++    return 0;
++  }
++
++  Buffer = AllocatePool (W * Ch * sizeof (*Buffer));
++  if (Buffer == NULL) {
++    return 0;
++  }
++  for (Index = 0; Index < W * Ch; Index++) {
++    Buffer[Index] = Background;
++  }
++
++  for (Index = 0; Index < Len; Index++) {
++    C     = Text[Index];
++    Glyph = gSmoothGlyphs[((C >= 0x20) && (C <= 0x7E)) ? (C - 0x20) : ('?' - 0x20)];
++    for (Row = 0; Row < UNIXNU_SMOOTH_GLYPH_HEIGHT; Row++) {
++      for (Col = 0; Col < UNIXNU_SMOOTH_GLYPH_WIDTH; Col++) {
++        Alpha = HexDigit (Glyph[Row * UNIXNU_SMOOTH_GLYPH_WIDTH + Col]);
++        if (Alpha == 0) {
++          continue;
++        }
++        Base = (Row * Scale) * W + Index * Cw + Col * Scale;
++        for (Sy = 0; Sy < Scale; Sy++) {
++          for (Sx = 0; Sx < Scale; Sx++) {
++            Buffer[Base + Sy * W + Sx] = BlendPixel (Foreground, Background, Alpha);
++          }
++        }
++      }
++    }
++  }
++
++  Ui->Gop->Blt (Ui->Gop, Buffer, EfiBltBufferToVideo, 0, 0, X, Y, W, Ch, 0);
++  FreePool (Buffer);
++  return W;
++}
++
++//
++// Draw a rounded rectangle (fill plus optional border) in one Blt.
++//
++STATIC
++VOID
++DrawRoundedRect (
++  IN UNIXNU_UI                          *Ui,
++  IN UINTN                          X,
++  IN UINTN                          Y,
++  IN UINTN                          W,
++  IN UINTN                          H,
++  IN UINTN                          Radius,
++  IN UINTN                          Border,
++  IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Fill,
++  IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Edge
++  )
++{
++  EFI_GRAPHICS_OUTPUT_BLT_PIXEL  *Buffer;
++  UINTN                          Row;
++  UINTN                          Col;
++  UINTN                          Dy;
++  UINTN                          Dy2;
++  UINTN                          Row2;
++  UINTN                          H2;
++  UINTN                          Inset;
++  UINTN                          Inner;
++  UINTN                          Br;
++
++  if ((W == 0) || (H == 0) || (X >= Ui->Width) || (Y >= Ui->Height)) {
++    return;
++  }
++  W = MIN (W, Ui->Width - X);
++  H = MIN (H, Ui->Height - Y);
++  Radius = MIN (Radius, MIN (W, H) / 2);
++  Border = MIN (Border, MIN (W, H) / 2);
++
++  Buffer = AllocatePool (W * H * sizeof (*Buffer));
++  if (Buffer == NULL) {
++    return;
++  }
++  for (Row = 0; Row < H * W; Row++) {
++    Buffer[Row] = mBackground;
++  }
++
++  Br = (Radius > Border) ? (Radius - Border) : 0;
++  H2 = (H > 2 * Border) ? (H - 2 * Border) : 0;
++  for (Row = 0; Row < H; Row++) {
++    if (Row < Radius) {
++      Dy = Radius - Row - 1;
++    } else if (Row >= H - Radius) {
++      Dy = Row - (H - Radius);
++    } else {
++      Dy = 0;
++    }
++    Inset = (Dy < Radius) ? ((Dy * Dy) / (2 * Radius - Dy + 1)) : 0;
++
++    Inner = W;
++    if ((Border > 0) && (H2 > 0) && (Row >= Border) && (Row < H - Border)) {
++      Row2 = Row - Border;
++      if (Row2 < Br) {
++        Dy2 = Br - Row2 - 1;
++      } else if (Row2 >= H2 - Br) {
++        Dy2 = Row2 - (H2 - Br);
++      } else {
++        Dy2 = 0;
++      }
++      Inner = Border + ((Dy2 < Br) ? ((Dy2 * Dy2) / (2 * Br - Dy2 + 1)) : 0);
++    }
++
++    for (Col = 0; Col < W; Col++) {
++      if ((Col < Inset) || (Col >= W - Inset)) {
++        continue;
++      }
++      Buffer[Row * W + Col] = ((Col < Inner) || (Col >= W - Inner)) ? Edge : Fill;
++    }
++  }
++
++  Ui->Gop->Blt (Ui->Gop, Buffer, EfiBltBufferToVideo, 0, 0, X, Y, W, H, 0);
++  FreePool (Buffer);
++}
++
++//
++// Draw the high-resolution anti-aliased bitmap of Icon scaled to Dim x Dim
++// with its top-left at (X, Y), alpha blended over Background in one Blt.
 +//
 +STATIC
 +VOID
@@ -214,32 +363,31 @@ index 30cbb96..dc032c1 100644
 +  IN UNIXNU_ICON                    Icon,
 +  IN UINTN                          X,
 +  IN UINTN                          Y,
-+  IN UINTN                          Px,
++  IN UINTN                          Dim,
 +  IN EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Background
 +  )
 +{
-+  CONST CHAR8                   *CONST *Rows;
++  CONST UNIXNU_ICON_BITMAP      *Bitmap;
 +  UINTN                         Size;
-+  UINTN                         Dim;
 +  UINTN                         Row;
 +  UINTN                         Col;
 +  UINTN                         Sy;
 +  UINTN                         Sx;
-+  UINTN                         Pixel;
++  UINTN                         Code;
++  UINTN                         Pal;
++  UINTN                         Alpha;
 +  CHAR8                         Ch;
-+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Fg;
 +  EFI_GRAPHICS_OUTPUT_BLT_PIXEL *Buffer;
 +
-+  if (Px == 0) {
++  if (Dim == 0) {
 +    return;
 +  }
 +
-+  Rows = UniXNUIconBitmap (Icon, &Size);
-+  if (Rows == NULL) {
++  Bitmap = UniXNUIconBitmap (Icon);
++  if (Bitmap == NULL) {
 +    return;
 +  }
-+
-+  Dim = Size * Px;
++  Size = Bitmap->Size;
 +  if ((X >= Ui->Width) || (Y >= Ui->Height) || (Dim > Ui->Width - X) || (Dim > Ui->Height - Y)) {
 +    return;
 +  }
@@ -249,25 +397,22 @@ index 30cbb96..dc032c1 100644
 +    return;
 +  }
 +
-+  for (Pixel = 0; Pixel < Dim * Dim; Pixel++) {
-+    Buffer[Pixel] = Background;
-+  }
-+
-+  for (Row = 0; Row < Size; Row++) {
-+    for (Col = 0; Col < Size; Col++) {
-+      Ch = Rows[Row][Col];
-+      if (Ch == 'W') {
-+        Fg = mIconWhite;
-+      } else if (Ch == 'O') {
-+        Fg = mIconOrange;
-+      } else {
++  for (Row = 0; Row < Dim; Row++) {
++    Sy = (Row * Size) / Dim;
++    for (Col = 0; Col < Dim; Col++) {
++      Sx = (Col * Size) / Dim;
++      Ch = Bitmap->Rows[Sy][Sx];
++      if (Ch == '.') {
++        Buffer[Row * Dim + Col] = Background;
 +        continue;
 +      }
-+
-+      for (Sy = 0; Sy < Px; Sy++) {
-+        for (Sx = 0; Sx < Px; Sx++) {
-+          Buffer[(Row * Px + Sy) * Dim + Col * Px + Sx] = Fg;
-+        }
++      Code  = Base64Digit (Ch);
++      Pal   = Code >> 3;
++      Alpha = ((Code & 7) * 15 + 3) / 7;
++      if ((Alpha > 0) && (Pal < Bitmap->PaletteCount)) {
++        Buffer[Row * Dim + Col] = BlendPixel (Bitmap->Palette[Pal], Background, Alpha);
++      } else {
++        Buffer[Row * Dim + Col] = Background;
 +      }
 +    }
 +  }
@@ -279,7 +424,7 @@ index 30cbb96..dc032c1 100644
  // ---------------------------------------------------------------------------
  // Text console
  // ---------------------------------------------------------------------------
-@@ -708,6 +783,132 @@ UniXNUUiInit (
+@@ -708,6 +1003,139 @@ UniXNUUiInit (
    }
  }
  
@@ -356,7 +501,7 @@ index 30cbb96..dc032c1 100644
 +    Ui->TileRows = 1;
 +  }
 +
-+  Ui->TileGapX = 4 * Cw;
++  Ui->TileGapX = 2 * Cw;
 +  Ui->TileGapY = Ch / 2;
 +  Margin       = Ui->Width / 16;
 +  AvailW       = Ui->Width - 2 * Margin;
@@ -378,8 +523,15 @@ index 30cbb96..dc032c1 100644
 +  MaxH    = (AreaH > (Ui->TileRows - 1) * Ui->TileGapY) ?
 +            (AreaH - (Ui->TileRows - 1) * Ui->TileGapY) / Ui->TileRows :
 +            0;
-+  if ((MaxW > 0) && (MaxH > MaxW * 3 / 2)) {
-+    MaxH = MaxW * 3 / 2;
++  //
++  // Keep the tiles compact and portrait-proportioned like a modern boot
++  // picker instead of stretching them across the whole screen.
++  //
++  if ((MaxW > 0) && (MaxW > Ui->Width * 22 / 100)) {
++    MaxW = Ui->Width * 22 / 100;
++  }
++  if ((MaxW > 0) && (MaxH > MaxW * 13 / 10)) {
++    MaxH = MaxW * 13 / 10;
 +  }
 +
 +  Ui->TileW  = MaxW;
@@ -412,7 +564,7 @@ index 30cbb96..dc032c1 100644
  VOID
  UniXNUUiDrawFrame (
    IN UNIXNU_UI      *Ui,
-@@ -795,6 +996,12 @@ UniXNUUiDrawFrame (
+@@ -795,6 +1223,12 @@ UniXNUUiDrawFrame (
    DrawCentered (Ui, Y, Line, Ui->Scale, mDim);
    Y += Ch + Ch / 2;
    Ui->ContentTop = Y;
@@ -425,7 +577,7 @@ index 30cbb96..dc032c1 100644
  
    //
    // Menu box: wide enough for the longest title plus the type tag.
-@@ -828,6 +1035,168 @@ UniXNUUiDrawFrame (
+@@ -828,6 +1262,162 @@ UniXNUUiDrawFrame (
    }
  }
  
@@ -455,11 +607,12 @@ index 30cbb96..dc032c1 100644
 +  UINTN                          X;
 +  UINTN                          Y;
 +  UINTN                          Border;
-+  UINTN                          ByWidth;
-+  UINTN                          ByHeight;
-+  UINTN                          Pix;
++  UINTN                          Radius;
 +  UINTN                          IconSize;
 +  UINTN                          ContentH;
++  UINTN                          TitleScale;
++  UINTN                          TitleCw;
++  UINTN                          TitleCh;
 +  UINTN                          TextW;
 +  UINTN                          MaxChars;
 +  CHAR16                         Fit[PORTRAIT_TEXT_MAX + 1];
@@ -481,43 +634,36 @@ index 30cbb96..dc032c1 100644
 +  Col  = Ordinal % Ui->TileCols;
 +  X    = Ui->TileLeft + Col * (Ui->TileW + Ui->TileGapX);
 +  Y    = Ui->TileTop + Row * (Ui->TileH + Ui->TileGapY);
-+  Bg   = Selected ? mAccent : mRow;
-+  Edge = Selected ? mMarker : mRule;
++  Bg   = Selected ? mTileBgOn : mTileBg;
++  Edge = Selected ? mTileEdgeOn : mTileEdge;
 +
-+  FillRect (Ui, X, Y, Ui->TileW, Ui->TileH, Bg);
 +  Border = Selected ? (Ui->Scale + 1) : ((Ui->Scale > 1) ? (Ui->Scale - 1) : 1);
-+  FillRect (Ui, X, Y, Ui->TileW, Border, Edge);
-+  FillRect (Ui, X, Y + Ui->TileH - Border, Ui->TileW, Border, Edge);
-+  FillRect (Ui, X, Y, Border, Ui->TileH, Edge);
-+  FillRect (Ui, X + Ui->TileW - Border, Y, Border, Ui->TileH, Edge);
++  Radius = MAX (Ui->Scale * 3, MIN (Ui->TileW, Ui->TileH) / 12);
++  DrawRoundedRect (Ui, X, Y, Ui->TileW, Ui->TileH, Radius, Border, Bg, Edge);
 +
 +  UnicodeSPrint (Number, sizeof (Number), L"%u", (UINT32)Index + 1);
-+  DrawText (Ui, X + Cw / 2, Y + Cw / 2, Number, Fs, Selected ? mText : mDim, Bg, 0);
++  DrawText (Ui, X + Cw, Y + Cw / 2, Number, Fs, Selected ? mText : mDim, Bg, 0);
 +
-+  ByWidth  = (Ui->TileW > 2 * Cw) ? (Ui->TileW - 2 * Cw) / UNIXNU_ICON_SIZE : 0;
-+  ByHeight = (Ui->TileH > 2 * Ch + Ch / 2) ? (Ui->TileH - 2 * Ch - Ch / 2) / UNIXNU_ICON_SIZE : 0;
-+  Pix      = MIN (ByWidth, ByHeight);
-+  if (Pix == 0) {
-+    Pix = 1;
-+  }
-+
-+  IconSize = UNIXNU_ICON_SIZE * Pix;
-+  ContentH = IconSize + Ch / 2 + Ch;
++  TitleScale = MAX (1, MIN (3, Ui->TileH / 120));
++  TitleCw    = UNIXNU_SMOOTH_GLYPH_WIDTH * TitleScale;
++  TitleCh    = UNIXNU_SMOOTH_GLYPH_HEIGHT * TitleScale;
++  IconSize   = MIN (Ui->TileW * 55 / 100, Ui->TileH * 50 / 100);
++  ContentH   = IconSize + Ch / 2 + TitleCh;
 +  if (Ui->TileH > ContentH) {
 +    Y += (Ui->TileH - ContentH) / 2;
 +  }
 +
-+  DrawIcon (Ui, Entry->Icon, X + (Ui->TileW - IconSize) / 2, Y, Pix, Bg);
++  DrawIcon (Ui, Entry->Icon, X + (Ui->TileW - IconSize) / 2, Y, IconSize, Bg);
 +
-+  MaxChars = (Ui->TileW > 2 * Cw) ? (Ui->TileW - 2 * Cw) / Cw : 0;
++  MaxChars = (Ui->TileW > 2 * Cw) ? (Ui->TileW - 2 * Cw) / TitleCw : 0;
 +  FitText (Entry->Title, MaxChars, Fit);
-+  TextW = StrLen (Fit) * Cw;
-+  DrawText (
++  TextW = StrLen (Fit) * TitleCw;
++  DrawSmoothText (
 +    Ui,
 +    X + ((Ui->TileW > TextW) ? (Ui->TileW - TextW) / 2 : 0),
 +    Y + IconSize + Ch / 2,
 +    Fit,
-+    Ui->Scale,
++    TitleScale,
 +    mText,
 +    Bg,
 +    0
@@ -594,7 +740,7 @@ index 30cbb96..dc032c1 100644
  VOID
  UniXNUUiDrawEntry (
    IN UNIXNU_UI      *Ui,
-@@ -875,6 +1244,16 @@ UniXNUUiDrawEntry (
+@@ -875,6 +1465,16 @@ UniXNUUiDrawEntry (
      return;
    }
  
@@ -612,10 +758,10 @@ index 30cbb96..dc032c1 100644
    Ch  = UNIXNU_GLYPH_HEIGHT * Ui->Scale;
    Y   = Ui->MenuTop + Index * Ui->RowHeight;
 diff --git a/package/UniXNUPkg/Library/UniXNULib/UniXNULib.inf b/package/UniXNUPkg/Library/UniXNULib/UniXNULib.inf
-index 2128590..1b82f04 100644
+index 2128590..3fd090d 100644
 --- a/package/UniXNUPkg/Library/UniXNULib/UniXNULib.inf
 +++ b/package/UniXNUPkg/Library/UniXNULib/UniXNULib.inf
-@@ -17,6 +17,7 @@
+@@ -17,12 +17,14 @@
    Internal.h
    Boot.c
    Config.c
@@ -623,15 +769,22 @@ index 2128590..1b82f04 100644
    Font.c
    FontOcLike.c
    Inject.c
+   Kext.c
+   Logo.c
+   Main.c
++  SmoothFont.c
+   Menu.c
+   Slice.c
+   Toml.c
 diff --git a/scripts/unixnu/payload.py b/scripts/unixnu/payload.py
-index d0431bc..0ff5b97 100644
+index d0431bc..fa6af75 100644
 --- a/scripts/unixnu/payload.py
 +++ b/scripts/unixnu/payload.py
 @@ -262,9 +262,22 @@ def build(ctx, kernel=None):
      ui_block = f'[ui]\ntheme = "{theme}"\n' if theme != 'default' else ''
      initrd = 'initrd = "Payloads/scratch-data.img"\n' if data else ''
      loader = '' if spec.get('loader', 'firmware') == 'firmware' else '[[driver]]\npath = "Payloads/DarwinBoot.efi"\n'
-+    # `icon` turns an entry into an icon tile of the landscape menu (UniXNULib EntryIcons.c: "apple", "xiaomi").
++    # `icon` turns an entry into an icon tile of the landscape menu (UniXNULib EntryIcons.c: "apple", "hyperos", "xiaomi").
 +    icon = spec.get('icon')
 +    icon_block = f'icon = "{icon}"\n' if icon else ''
      config = (f'version = 1\n[boot]\ntimeout = {spec.get("timeout", 3)}\ndefault = "xnu"\n{ui_block}[kits]\nautoload = false\n{loader}'
