@@ -1,0 +1,405 @@
+diff --git a/NativeUfs.cpp b/NativeUfs.cpp
+index f35f6a7..2affa65 100644
+--- a/NativeUfs.cpp
++++ b/NativeUfs.cpp
+@@ -1893,6 +1893,7 @@ static uint32_t be32w (const uint8_t *at)
+ #include "RootWindowRead.h"
+ #include "VerifiedTableCache.h"
+ #include "RootPublication.h"
++#include "SlotSwitch.h"
+ 
+ }
+ 
+@@ -3506,6 +3507,21 @@ bool NativeUfs::start (IOService *provider)
+     return true;
+   }
+   if (rootMode && !probe) {
++    // The dual-boot menu's Android entry: hand the boot LUN and the GPT over to the other slot and reset there, before
++    // any of this system is mounted. native-ufs-slot=1 is slot a (Android), 2 is slot b.
++    unsigned slot = 0;
++    if (PE_parse_boot_argn ("native-ufs-slot", &slot, sizeof (slot)) && slot != 0) {
++      const char *why = "";
++      if (!hostBringUp (&why)) {
++        panic ("NATIVE_UFS slot %u: bring-up failed: %s", slot, why);
++      }
++      if (!slotSelect (static_cast<uint8_t> (slot), &why)) {
++        panic ("NATIVE_UFS slot %u: selection failed: %s", slot, why);
++      }
++      IOLog ("NativeUfs: slot %c selected and verified; resetting into it\n", slot == 1 ? 'a' : 'b');
++      IOSleep (50);
++      slotSystemReset ();
++    }
+     return startRoot (provider);
+   }
+   return false;
+diff --git a/RootCommands.h b/RootCommands.h
+index a415899..7db73d7 100644
+--- a/RootCommands.h
++++ b/RootCommands.h
+@@ -715,6 +715,62 @@ static IOReturn hostWrite4k (uint8_t lun, uint64_t lba, uint32_t blocks, const v
+   return kIOReturnSuccess;
+ }
+ 
++// WRITE(10) of `blocks` 4096-byte blocks from src to lba on the boot LUN (LUN 4) only: the slot switch's GPT writer
++// (SlotSwitch.h) is the single caller. Unlike hostWrite4k there is no window: the GPT copies are at fixed LBAs of LUN 4,
++// outside LUN 0's Data/log windows. Iterative (no kernel-stack PRD array or recursion).
++static IOReturn hostWriteBootLun4k (uint64_t lba, uint32_t blocks, const void *src)
++{
++  if (!gHost.ready || !src || !blocks || blocks > kXferMax / 4096 || lba > 0xffffffffULL - (blocks - 1)) {
++    return kIOReturnBadArgument;
++  }
++  uint32_t done = 0;
++  while (done < blocks) {
++    const uint32_t rem = blocks - done;
++    uint32_t chunk = rem;
++    const uint8_t *curSrc = static_cast<const uint8_t *> (src) + uint64_t (done) * 4096;
++    unsigned prds = hostBuildPrdsToTable (curSrc, uint64_t (chunk) * 4096, nullptr);
++    if (!prds && chunk > kDataMax / 4096) {
++      chunk = kDataMax / 4096;
++      prds = hostBuildPrdsToTable (curSrc, uint64_t (chunk) * 4096, nullptr);
++    }
++    const uint64_t curLba = lba + done;
++    bool pooled;
++    const UfsSlot slot = hostSlotTake (&pooled);
++    gRootDiagnostic.lba = curLba;
++    __atomic_fetch_add (prds ? &gDirectCommands : &gStagedCommands, 1, __ATOMIC_RELAXED);
++    if (!prds) memcpy (slot.data, curSrc, chunk * 4096U);
++    uint8_t cdb[10] = { 0x2a, 0, uint8_t (curLba >> 24), uint8_t (curLba >> 16), uint8_t (curLba >> 8), uint8_t (curLba),
++                        0, uint8_t (chunk >> 8), uint8_t (chunk), 0 };
++    uint32_t scsi = 0;
++    IOReturn status;
++    for (unsigned attempt = 0;; ++attempt) {
++      status = hostScsiDir (slot, 4, cdb, 10, 1, chunk * 4096U, 15000000, &scsi, nullptr, prds, prds ? curSrc : nullptr);
++      if (!hostRetryable (status, scsi, attempt)) break;
++    }
++    hostSlotGive (slot, pooled);
++    if (status != kIOReturnSuccess) return status;
++    done += chunk;
++  }
++  return kIOReturnSuccess;
++}
++
++// SYNCHRONIZE CACHE(10) for the whole of LUN 4 (the boot-slot writer's flush; hostSyncCache is LUN 0 and needs an open window).
++static IOReturn hostSyncCacheBootLun (void)
++{
++  if (!gHost.ready) return kIOReturnNotReady;
++  bool pooled;
++  const UfsSlot slot = hostSlotTake (&pooled);
++  uint8_t cdb[10] = { 0x35 };
++  uint32_t scsi = 0;
++  IOReturn status;
++  for (unsigned attempt = 0;; ++attempt) {
++    status = hostScsiDir (slot, 4, cdb, 10, 0, 0, 10000000, &scsi);
++    if (!hostRetryable (status, scsi, attempt)) break;
++  }
++  hostSlotGive (slot, pooled);
++  return status;
++}
++
+ // SYNCHRONIZE CACHE(10) for the whole LUN: every write that completed before this call is on the medium when it returns.
+ static IOReturn hostSyncCache (void)
+ {
+@@ -1055,6 +1111,32 @@ static IOReturn hostQueryReadSafe (uint8_t opcode, uint8_t idn, uint32_t *value)
+   return kIOReturnSuccess;
+ }
+ 
++// Runtime-only WRITE ATTRIBUTE (opcode 0x04, query function 0x81) of bBootLunEn (IDN 0x00): 1 = slot a (LU 1), 2 = slot b (LU 2).
++// The value sits at utp_upiu_query.value, ucd[20..23], big endian (Linux ufshcd_query_attr, U-Boot utp_upiu_query).
++static IOReturn hostQueryWriteBootLun (uint32_t lun)
++{
++  if (lun != 1 && lun != 2) return kIOReturnBadArgument;
++  const UfsSlot slot = ufsSlot (0);
++  if (!hostClearUcd (slot, false)) return kIOReturnNotReady;
++  uint8_t *ucd = slot.ucd;
++  ucd[0] = 0x16;                      // QUERY REQUEST
++  ucd[3] = 1;
++  ucd[5] = 0x81;                      // standard write request
++  ucd[12] = 0x04;                     // WRITE ATTRIBUTE
++  ucd[13] = 0x00;                     // bBootLunEn
++  putBe32 (ucd + 20, lun);
++  uint64_t deadline = 0;
++  uint32_t ocs = 0xf;
++  IOReturn status = hostIssue (slot, 0, 0, 200000, &deadline, &ocs, nullptr, 0, nullptr, false);
++  if (status == kIOReturnSuccess) status = hostAwait (slot, 0, deadline, &ocs, nullptr, 0, false);
++  if (status != kIOReturnSuccess) return status;
++  const uint8_t *rsp = ucd + kRspOffset;
++  if (uint32_t reason = rpmbHeaderFault (rsp, 0x36, 0, 1)) return rpmbReject (reason);
++  if (rsp[10] || rsp[11]) return rpmbReject (4);
++  if (rsp[12] != 0x04 || rsp[13] != 0x00 || rsp[14] || rsp[15]) return rpmbReject (5);
++  return rsp[6] ? kIOReturnError : kIOReturnSuccess;
++}
++
+ static IOReturn hostQueryReadDescSafe (uint8_t idn, uint8_t index, uint8_t *dst, uint32_t cap, uint32_t *outLen)
+ {
+   if (!dst || !outLen || cap < 255) return kIOReturnBadArgument;
+diff --git a/SlotSwitch.h b/SlotSwitch.h
+new file mode 100644
+index 0000000..b2fc998
+--- /dev/null
++++ b/SlotSwitch.h
+@@ -0,0 +1,265 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++#pragma once
++// ---------------------------------------------------------------------------------------------------------------------
++// Boot-slot hand-off for the dual-boot menu (boot argument native-ufs-slot=1|2, 1 = slot a, 2 = slot b).
++//
++// Selecting a slot is one verified transaction on the boot LUN (LUN 4), the same state change Qualcomm's ABL and
++// qbootctl implement for Xiaomi A/B devices:
++//   1. read and check both GPT copies (CRCs, cross references, identical entry arrays, same disk GUID),
++//   2. move the type-GUID roles of the A/B pairs (the current slot's GUIDs go to the target slot, the other slot's
++//      GUIDs go to the slot left behind) - ABL validates this identity layer against the active slot,
++//   3. write the attribute state byte: target priority 3 + active + seven tries (0x3f), the other slot priority 2
++//      and not active,
++//   4. write the primary entries then the primary header, flush (SYNCHRONIZE CACHE), then the backup copy the same
++//      way, and read both copies back from media (ABL repairs a torn table toward the primary),
++//   5. write the UFS bBootLunEn attribute (1 for slot a, 2 for slot b) last and read it back.
++// Only when every step succeeded does the caller reset (slotSystemReset, PSCI SYSTEM_RESET). Nothing is written
++// before the whole plan, including the boot-LUN read, has been validated, so a failure never leaves a half state.
++// ---------------------------------------------------------------------------------------------------------------------
++
++static constexpr uint8_t  kSlotBootLun       = 4;
++static constexpr uint32_t kSlotBlockSize     = 4096;
++static constexpr uint32_t kSlotEntrySize     = 128;
++static constexpr uint32_t kSlotMaxEntries    = 128;
++static constexpr uint64_t kSlotPrioMask      = 3ULL << 48;
++static constexpr uint64_t kSlotPrio2         = 2ULL << 48;
++static constexpr uint64_t kSlotActive        = 1ULL << 50;
++static constexpr uint64_t kSlotStateMask     = 0xffULL << 48;
++static constexpr uint64_t kSlotActiveValue   = 0x3fULL;
++
++// The A/B pairs whose type GUIDs carry the slot identity (the list of qbootctl / Xiaomi's ABL; pairs absent from a
++// table are skipped, a half-present pair is an error).
++static const char *const kSlotGuidBases[] = {
++  "abl", "aop", "apdp", "cmnlib", "cmnlib64", "devcfg", "dtbo",
++  "hyp", "keymaster", "msadp", "qupfw", "storsec", "tz", "vbmeta",
++  "vbmeta_system", "boot", "system", "vendor", "modem", "system_ext",
++  "product",
++};
++
++struct SlotGpt {
++  uint64_t my, alt, first, last, entLba;
++  uint32_t count, esz, hdrSize, entBytes, entBlocks;
++};
++
++// 41216 bytes of scratch, kept out of the 16 KiB kernel stack.
++static uint8_t gSlotPriHdr[kSlotBlockSize];
++static uint8_t gSlotBakHdr[kSlotBlockSize];
++static uint8_t gSlotPriEnt[kSlotMaxEntries * kSlotEntrySize];
++static uint8_t gSlotBakEnt[kSlotMaxEntries * kSlotEntrySize];
++
++static void slotPutLe32 (uint8_t *at, uint32_t v)
++{
++  at[0] = uint8_t (v); at[1] = uint8_t (v >> 8); at[2] = uint8_t (v >> 16); at[3] = uint8_t (v >> 24);
++}
++
++static void slotPutLe64 (uint8_t *at, uint64_t v)
++{
++  slotPutLe32 (at, uint32_t (v));
++  slotPutLe32 (at + 4, uint32_t (v >> 32));
++}
++
++// Header fields, geometry and the header's own CRC (bytes 16..19 zeroed inside it).
++static bool slotParseHeader (const uint8_t *h, SlotGpt *g)
++{
++  if (memcmp (h, "EFI PART", 8) != 0) return false;
++  if ((le32 (h + 8) >> 16) != 1) return false;
++  const uint32_t hsz = le32 (h + 12);
++  if (hsz < 92 || hsz > kSlotBlockSize || le32 (h + 20) != 0) return false;
++  g->hdrSize = hsz;
++  g->my = le64 (h + 24);
++  g->alt = le64 (h + 32);
++  g->first = le64 (h + 40);
++  g->last = le64 (h + 48);
++  g->entLba = le64 (h + 72);
++  g->count = le32 (h + 80);
++  g->esz = le32 (h + 84);
++  if (!g->count || g->count > kSlotMaxEntries || g->esz != kSlotEntrySize) return false;
++  g->entBytes = g->count * g->esz;
++  g->entBlocks = (g->entBytes + kSlotBlockSize - 1) / kSlotBlockSize;
++  if (rootCrc32 (h, hsz, true) != le32 (h + 16)) return false;
++  return true;
++}
++
++// One complete GPT copy from media: header at hdrLba, entry array at its partition_entry_lba; both CRCs checked.
++static bool slotReadCopy (uint64_t hdrLba, uint8_t *hdr, uint8_t *ent, SlotGpt *g)
++{
++  if (hostRead4k (kSlotBootLun, hdrLba, 1, hdr) != kIOReturnSuccess) return false;
++  if (!slotParseHeader (hdr, g) || g->my != hdrLba) return false;
++  if (g->entLba < 2 || g->entLba + g->entBlocks > 0xffffffffULL) return false;
++  if (hostRead4k (kSlotBootLun, g->entLba, g->entBlocks, ent) != kIOReturnSuccess) return false;
++  return rootCrc32 (ent, g->entBytes) == le32 (hdr + 88);
++}
++
++static bool slotEntryUsed (const uint8_t *e)
++{
++  uint8_t used = 0;
++  for (unsigned i = 0; i < 16; ++i) used |= e[i];
++  return used != 0;
++}
++
++// Entry names are 36 UTF-16LE characters, zero padded.
++static bool slotEntryNameIs (const uint8_t *e, const char *name)
++{
++  for (unsigned i = 0; i < 36; ++i) {
++    const uint8_t lo = e[56 + 2 * i], hi = e[57 + 2 * i];
++    const char c = name[i];
++    if (lo != uint8_t (c) || hi != 0) return false;
++    if (c == 0) return true;
++  }
++  return false;
++}
++
++static int slotFindEntry (const uint8_t *ent, uint32_t count, const char *name)
++{
++  for (uint32_t i = 0; i < count; ++i) {
++    const uint8_t *e = ent + i * kSlotEntrySize;
++    if (slotEntryUsed (e) && slotEntryNameIs (e, name)) return int (i);
++  }
++  return -1;
++}
++
++// Select slot `slotNumber` (1 = a, 2 = b) as the one ABL boots next. *why names the step that refused. On true the
++// medium holds the verified new state and the caller may reset; on false nothing beyond a failed write attempt
++// has changed (the caller does not reset).
++static bool slotSelect (uint8_t slotNumber, const char **why)
++{
++  *why = "";
++  const char target = slotNumber == 1 ? 'a' : slotNumber == 2 ? 'b' : 0;
++  if (!target) { *why = "slot number must be 1 (a) or 2 (b)"; return false; }
++
++  // 1. Both copies of the boot LUN's GPT, checked whole before anything else.
++  SlotGpt pri = {}, bak = {};
++  if (!slotReadCopy (1, gSlotPriHdr, gSlotPriEnt, &pri)) { *why = "primary GPT unreadable"; return false; }
++  if (pri.entLba != 2 || pri.first < pri.entLba + pri.entBlocks || pri.last < pri.first || pri.alt <= pri.last ||
++      pri.alt > 0xffffffffULL) {
++    *why = "primary GPT geometry";
++    return false;
++  }
++  if (!slotReadCopy (pri.alt, gSlotBakHdr, gSlotBakEnt, &bak)) { *why = "backup GPT unreadable"; return false; }
++  if (bak.alt != 1 || bak.count != pri.count || bak.esz != pri.esz || bak.first != pri.first || bak.last != pri.last ||
++      bak.entLba <= pri.last || bak.entLba + bak.entBlocks > pri.alt) {
++    *why = "backup GPT geometry";
++    return false;
++  }
++  if (memcmp (gSlotPriHdr + 56, gSlotBakHdr + 56, 16) != 0) { *why = "GPT copies have different disk GUIDs"; return false; }
++  if (memcmp (gSlotPriEnt, gSlotBakEnt, pri.entBytes) != 0) { *why = "GPT copies differ"; return false; }
++
++  // 2. The boot entries and their state bytes (bits 48-55 of the attributes, Qualcomm's A/B state).
++  const int ia = slotFindEntry (gSlotPriEnt, pri.count, "boot_a");
++  const int ib = slotFindEntry (gSlotPriEnt, pri.count, "boot_b");
++  if (ia < 0 || ib < 0) { *why = "boot_a/boot_b missing"; return false; }
++  uint8_t *ea = gSlotPriEnt + ia * kSlotEntrySize;
++  uint8_t *eb = gSlotPriEnt + ib * kSlotEntrySize;
++  const bool activeA = (le64 (ea + 48) & kSlotActive) != 0;
++  const bool activeB = (le64 (eb + 48) & kSlotActive) != 0;
++  if (activeA == activeB) { *why = "no single active slot"; return false; }
++  const char current = activeA ? 'a' : 'b';
++  uint8_t *targetEnt = target == 'a' ? ea : eb;
++  uint8_t *otherEnt = target == 'a' ? eb : ea;
++  const uint64_t tFirst = le64 (targetEnt + 32), tLast = le64 (targetEnt + 40);
++  if (tFirst < pri.first || tLast < tFirst || tLast > pri.last) { *why = "target boot entry extent"; return false; }
++
++  // 3. The boot LUN attribute has to agree with the active slot of the table; read it before any write.
++  const uint32_t lunCurrent = current == 'a' ? 1 : 2;
++  const uint32_t lunTarget = target == 'a' ? 1 : 2;
++  uint32_t bootLunBefore = 0;
++  if (hostQueryReadSafe (0x03, 0x00, &bootLunBefore) != kIOReturnSuccess) { *why = "read bBootLunEn"; return false; }
++  if (bootLunBefore != lunCurrent) { *why = "boot LUN disagrees with active slot"; return false; }
++  if (target == current) return true;   // already the boot slot (table and boot LUN verified)
++
++  // 4. Type-GUID roles: the active slot's GUID of every pair goes to the target slot, the inactive one to the other.
++  for (unsigned i = 0; i < sizeof (kSlotGuidBases) / sizeof (kSlotGuidBases[0]); ++i) {
++    char nameA[24], nameB[24];
++    snprintf (nameA, sizeof (nameA), "%s_a", kSlotGuidBases[i]);
++    snprintf (nameB, sizeof (nameB), "%s_b", kSlotGuidBases[i]);
++    const int pa = slotFindEntry (gSlotPriEnt, pri.count, nameA);
++    const int pb = slotFindEntry (gSlotPriEnt, pri.count, nameB);
++    if (pa < 0 && pb < 0) continue;
++    if (pa < 0 || pb < 0) { *why = "incomplete type-GUID pair"; return false; }
++    uint8_t *da = gSlotPriEnt + pa * kSlotEntrySize;
++    uint8_t *db = gSlotPriEnt + pb * kSlotEntrySize;
++    uint8_t activeType[16], inactiveType[16];
++    memcpy (activeType, current == 'a' ? da : db, 16);
++    memcpy (inactiveType, current == 'a' ? db : da, 16);
++    memcpy (target == 'a' ? da : db, activeType, 16);
++    memcpy (target == 'a' ? db : da, inactiveType, 16);
++  }
++
++  // 5. State bytes: target priority 3 + active + seven tries; the other slot priority 2, not active (flags kept).
++  const uint64_t want = (le64 (targetEnt + 48) & ~kSlotStateMask) | (kSlotActiveValue << 48);
++  const uint64_t fallback = (le64 (otherEnt + 48) & ~(kSlotActive | kSlotPrioMask)) | kSlotPrio2;
++  slotPutLe64 (targetEnt + 48, want);
++  slotPutLe64 (otherEnt + 48, fallback);
++
++  // 6. Rebuild both headers: entry CRC in each, and the backup identity (my / alternate / entry LBA) in its own.
++  const uint32_t entCrc = rootCrc32 (gSlotPriEnt, pri.entBytes);
++  slotPutLe32 (gSlotPriHdr + 88, entCrc);
++  slotPutLe32 (gSlotPriHdr + 16, 0);
++  slotPutLe32 (gSlotPriHdr + 16, rootCrc32 (gSlotPriHdr, pri.hdrSize));
++  memcpy (gSlotBakHdr, gSlotPriHdr, kSlotBlockSize);
++  slotPutLe64 (gSlotBakHdr + 24, pri.alt);
++  slotPutLe64 (gSlotBakHdr + 32, 1);
++  slotPutLe64 (gSlotBakHdr + 72, bak.entLba);
++  slotPutLe32 (gSlotBakHdr + 16, 0);
++  slotPutLe32 (gSlotBakHdr + 16, rootCrc32 (gSlotBakHdr, pri.hdrSize));
++
++  // 7. Write primary first (ABL repairs a torn table toward the primary), flush, then the backup, flush.
++  if (hostWriteBootLun4k (pri.entLba, pri.entBlocks, gSlotPriEnt) != kIOReturnSuccess ||
++      hostWriteBootLun4k (1, 1, gSlotPriHdr) != kIOReturnSuccess ||
++      hostSyncCacheBootLun () != kIOReturnSuccess) {
++    *why = "primary GPT write";
++    return false;
++  }
++  if (hostWriteBootLun4k (bak.entLba, bak.entBlocks, gSlotPriEnt) != kIOReturnSuccess ||
++      hostWriteBootLun4k (pri.alt, 1, gSlotBakHdr) != kIOReturnSuccess ||
++      hostSyncCacheBootLun () != kIOReturnSuccess) {
++    *why = "backup GPT write";
++    return false;
++  }
++
++  // 8. Read every piece back from media: both copies parse, pass their CRCs, and equal the verified new table.
++  SlotGpt pri2 = {}, bak2 = {};
++  if (!slotReadCopy (1, gSlotPriHdr, gSlotBakEnt, &pri2) || pri2.alt != pri.alt || pri2.count != pri.count ||
++      memcmp (gSlotBakEnt, gSlotPriEnt, pri.entBytes) != 0) {
++    *why = "primary GPT readback";
++    return false;
++  }
++  if (!slotReadCopy (pri.alt, gSlotBakHdr, gSlotBakEnt, &bak2) || bak2.alt != 1 || bak2.count != pri.count ||
++      memcmp (gSlotBakEnt, gSlotPriEnt, pri.entBytes) != 0) {
++    *why = "backup GPT readback";
++    return false;
++  }
++  const int va = slotFindEntry (gSlotBakEnt, pri.count, "boot_a");
++  const int vb = slotFindEntry (gSlotBakEnt, pri.count, "boot_b");
++  if (va < 0 || vb < 0) { *why = "boot entries after readback"; return false; }
++  const uint8_t *ft = gSlotBakEnt + (target == 'a' ? va : vb) * kSlotEntrySize;
++  const uint8_t *fo = gSlotBakEnt + (target == 'a' ? vb : va) * kSlotEntrySize;
++  if (le64 (ft + 48) != want || le64 (fo + 48) != fallback) { *why = "slot state readback"; return false; }
++
++  // 9. Boot LUN attribute last, then read it back; only both halves together are a switch.
++  if (hostQueryWriteBootLun (lunTarget) != kIOReturnSuccess) { *why = "write bBootLunEn"; return false; }
++  uint32_t bootLunAfter = 0;
++  if (hostQueryReadSafe (0x03, 0x00, &bootLunAfter) != kIOReturnSuccess || bootLunAfter != lunTarget) {
++    *why = "verify bBootLunEn";
++    return false;
++  }
++  return true;
++}
++
++// PSCI SYSTEM_RESET (SMC64, function 0x84000009), the same call the entry-probe patch uses. Does not return; the WFE
++// loop only keeps the compiler and the CPU from running on if firmware ever refuses the reset.
++static void slotSystemReset (void)
++{
++#if defined(__aarch64__)
++  register uint64_t x0 __asm__ ("x0") = 0x84000009ULL;
++  register uint64_t x1 __asm__ ("x1") = 0;
++  register uint64_t x2 __asm__ ("x2") = 0;
++  register uint64_t x3 __asm__ ("x3") = 0;
++  __asm__ volatile ("smc #0" : "+r" (x0) : "r" (x1), "r" (x2), "r" (x3) : "memory");
++  for (;;) {
++    __asm__ volatile ("wfe" ::: "memory");
++  }
++#else
++  // Host test build: the switch itself is what is under test, there is no PSCI here.
++#endif
++}
