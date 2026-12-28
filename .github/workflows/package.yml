@@ -253,9 +253,18 @@ jobs:
           BREW_LLVM_BIN="$(brew --prefix llvm)/bin"
           sudo mkdir -p "$BREW_LLVM_BIN"
           for util in llvm-nm llvm-objdump llvm-as llvm-ar llvm-ranlib llvm-strip \
-                      llvm-readobj llvm-size llvm-lib llvm-rc llvm-libtool-darwin \
-                      llvm-lipo llvm-otool llvm-strings llvm-dis; do
+                      llvm-readobj llvm-readelf llvm-size llvm-lib llvm-rc \
+                      llvm-libtool-darwin llvm-lipo llvm-otool llvm-strings \
+                      llvm-dis ld.lld lld lld-link; do
             sudo ln -sf "$LLVM_BIN/$util" "$BREW_LLVM_BIN/$util"
+          done
+          # patch-xnu-entry-probe.py resolves ld.lld via PATH (unixnu.util.tool),
+          # so also expose the LLVM 19 linker in a PATH directory.
+          for util in ld.lld lld lld-link llvm-readelf llvm-size llvm-readobj \
+                      llvm-objdump llvm-nm llvm-as llvm-ar llvm-ranlib llvm-strip \
+                      llvm-lib llvm-rc llvm-libtool-darwin llvm-lipo llvm-otool \
+                      llvm-strings llvm-dis; do
+            ln -sf "$LLVM_BIN/$util" "$IPSW_BIN/$util"
           done
           sudo ln -sf "$LLVM22_PREFIX/bin/llvm-objcopy-22" "$BREW_LLVM_BIN/llvm-objcopy"
           [ -x "$BREW_LLVM_BIN/llvm-objcopy" ]
@@ -276,6 +285,8 @@ jobs:
           [ -x "$BREW_LLVM_BIN/llvm-objcopy" ] || { echo "missing tool: brew-prefix llvm-objcopy"; ok=0; }
           [ -x "$BREW_LLVM_BIN/llvm-nm" ] || { echo "missing tool: brew-prefix llvm-nm"; ok=0; }
           [ -x "$BREW_LLVM_BIN/llvm-objdump" ] || { echo "missing tool: brew-prefix llvm-objdump"; ok=0; }
+          [ -x "$IPSW_BIN/ld.lld" ] || { echo "missing tool: ld.lld"; ok=0; }
+          [ -x "$BREW_LLVM_BIN/ld.lld" ] || { echo "missing tool: brew-prefix ld.lld"; ok=0; }
           [ -x "$GLSLANG_BIN/bin/glslangValidator" ] || { echo "missing tool: glslangValidator"; ok=0; }
           [ "$ok" = 1 ]
 
