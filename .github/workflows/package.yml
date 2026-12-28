@@ -274,10 +274,11 @@ jobs:
           # Fail fast, naming the tool, before building.
           ok=1
           for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
-                   mformat mcopy unifdef zstd; do
+                   mformat mcopy unifdef zstd curl; do
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
           done
-          for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+          for t in lld-link ld.lld lld clang llvm-lib llvm-rc llvm-nm llvm-objcopy \
+                   llvm-readelf llvm-size llvm-as llvm-objdump; do
             [ -x "$LLVM_BIN/$t" ] || { echo "missing LLVM tool: $t"; ok=0; }
           done
           [ -x "$IPSW_BIN/ipsw" ] || { echo "missing tool: ipsw"; ok=0; }
@@ -359,6 +360,64 @@ jobs:
           if not path.is_file() and os.environ['INIT_DATA'] != 'true':
               raise SystemExit('No saved seed. Supply the ORIGINAL seed for an existing installation, or select init_data for a FIRST installation')
           PY
+
+      - uses: actions/cache/restore@v4
+        id: firmware-cache
+        with:
+          path: |
+            device/.cache/firmware/sheng/porting-inputs.json
+            device/.cache/firmware/sheng/porting-inputs
+          key: sheng-firmware-inputs-v1-${{ hashFiles('device/board.toml') }}
+
+      - name: firmware preflight
+        working-directory: device
+        run: |
+          if [ "${{ steps.firmware-cache.outputs.cache-hit }}" = "true" ] \
+             && [ -f .cache/firmware/sheng/porting-inputs.json ]; then
+            echo "firmware preflight: extracted porting inputs restored from cache"
+            exit 0
+          fi
+          # Static audit showed download-sheng-firmware.py uses its own 4 short
+          # retries per 8 MiB range; a >3s DNS hiccup on the runner fails the
+          # entire 7 GiB download. Preflight with DNS + Range checks and an
+          # outer retry loop: the downloader is resumable via .ranges.json.
+          python3 - <<'PY'
+          import sys, time, tomllib, urllib.request
+          from urllib.parse import urlparse
+          url = tomllib.load(open('board.toml', 'rb'))['firmware']['image']['url']
+          host = urlparse(url).hostname
+          for attempt in range(1, 11):
+              try:
+                  req = urllib.request.Request(url, headers={'Range': 'bytes=0-0'})
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      assert r.status == 206 and r.headers.get('Content-Range', '').startswith('bytes 0-0/')
+                  print(f'firmware preflight: DNS+Range OK ({host}) on attempt {attempt}', flush=True)
+                  sys.exit(0)
+              except Exception as e:
+                  print(f'firmware preflight: attempt {attempt} failed: {type(e).__name__}: {e}', flush=True)
+                  if attempt == 10:
+                      raise
+                  time.sleep(10)
+          PY
+          ok=0
+          for attempt in 1 2 3 4 5 6 7 8; do
+            echo "firmware preflight: download attempt $attempt/8"
+            if python3 scripts/download-sheng-firmware.py --connections 12; then
+              ok=1
+              break
+            fi
+            sleep 15
+          done
+          [ "$ok" = 1 ]
+          python3 scripts/extract-sheng-firmware.py --delete-archive
+
+      - uses: actions/cache/save@v4
+        if: always() && steps.firmware-cache.outputs.cache-hit != 'true' && hashFiles('device/.cache/firmware/sheng/porting-inputs.json') != ''
+        with:
+          path: |
+            device/.cache/firmware/sheng/porting-inputs.json
+            device/.cache/firmware/sheng/porting-inputs
+          key: sheng-firmware-inputs-v1-${{ hashFiles('device/board.toml') }}
 
       - name: package
         working-directory: device
