@@ -234,6 +234,23 @@ case "$UNIXNU" in
 esac
 [ -f "$ROOT/unixnu" ] || { echo "error: UniXNU entrypoint not found at $ROOT/unixnu" >&2; exit 1; }
 
+# Dual boot (Android + macOS on the two UFS slots): apply the local patches that add the icon boot menu to the UniXNU
+# core and the slot switcher to ShengUfs. Patches already present are left alone, so re-runs are harmless.
+for dual_patch in "$DEVICE"/patches/dual/*.patch; do
+  [ -f "$dual_patch" ] || continue
+  case "$(basename "$dual_patch")" in
+    0001-*) dual_target="$ROOT" ;;
+    0002-*) dual_target="$DEVICE/drivers/ShengUfs" ;;
+    *) continue ;;
+  esac
+  if git -C "$dual_target" apply --reverse --check "$dual_patch" >/dev/null 2>&1; then
+    echo "dual patch already applied: $(basename "$dual_patch")"
+  else
+    echo "applying dual patch: $(basename "$dual_patch") -> $dual_target"
+    git -C "$dual_target" apply --whitespace=nowarn "$dual_patch"
+  fi
+done
+
 export UNIXNU_PAGE_SIZE="$PAGE_SIZE_BYTES"
 export UNIXNU_GPU_BACKEND="$GPU_BACKEND"
 export UNIXNU_UNIQUE_CHIP_ID="${UNIXNU_UNIQUE_CHIP_ID:-00000001}"
