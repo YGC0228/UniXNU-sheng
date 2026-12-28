@@ -244,12 +244,23 @@ jobs:
           "$LLVM22_PREFIX/bin/llvm-objcopy-22" --version | grep -q '22\.1\.8'
           ln -sf "$LLVM22_PREFIX/bin/llvm-objcopy-22" "$IPSW_BIN/llvm-objcopy"
           [ -x "$IPSW_BIN/llvm-objcopy" ]
-          # build-adreno740-accelerator.py resolves llvm-objcopy through
-          # `brew --prefix llvm`/bin directly instead of PATH.
+          # Several UniXNU scripts resolve LLVM utilities through
+          # `brew --prefix llvm`/bin directly instead of PATH (llvm-objcopy,
+          # llvm-nm, llvm-objdump, ...). Populate that prefix with LLVM 19.1.7
+          # binary utilities, except llvm-objcopy which needs LLVM 22 for MachO
+          # --globalize-symbol. Keep clang/lld off this prefix so Xcode clang
+          # remains the default compiler.
           BREW_LLVM_BIN="$(brew --prefix llvm)/bin"
           sudo mkdir -p "$BREW_LLVM_BIN"
+          for util in llvm-nm llvm-objdump llvm-as llvm-ar llvm-ranlib llvm-strip \
+                      llvm-readobj llvm-size llvm-lib llvm-rc llvm-libtool-darwin \
+                      llvm-lipo llvm-otool llvm-strings llvm-dis; do
+            sudo ln -sf "$LLVM_BIN/$util" "$BREW_LLVM_BIN/$util"
+          done
           sudo ln -sf "$LLVM22_PREFIX/bin/llvm-objcopy-22" "$BREW_LLVM_BIN/llvm-objcopy"
           [ -x "$BREW_LLVM_BIN/llvm-objcopy" ]
+          [ -x "$BREW_LLVM_BIN/llvm-nm" ]
+          [ -x "$BREW_LLVM_BIN/llvm-objdump" ]
 
           # Fail fast, naming the tool, before building.
           ok=1
@@ -263,6 +274,8 @@ jobs:
           [ -x "$IPSW_BIN/ipsw" ] || { echo "missing tool: ipsw"; ok=0; }
           [ -x "$IPSW_BIN/llvm-objcopy" ] || { echo "missing tool: llvm-objcopy"; ok=0; }
           [ -x "$BREW_LLVM_BIN/llvm-objcopy" ] || { echo "missing tool: brew-prefix llvm-objcopy"; ok=0; }
+          [ -x "$BREW_LLVM_BIN/llvm-nm" ] || { echo "missing tool: brew-prefix llvm-nm"; ok=0; }
+          [ -x "$BREW_LLVM_BIN/llvm-objdump" ] || { echo "missing tool: brew-prefix llvm-objdump"; ok=0; }
           [ -x "$GLSLANG_BIN/bin/glslangValidator" ] || { echo "missing tool: glslangValidator"; ok=0; }
           [ "$ok" = 1 ]
 
