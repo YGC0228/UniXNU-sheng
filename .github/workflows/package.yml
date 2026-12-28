@@ -335,7 +335,7 @@ jobs:
       - name: firmware preflight
         working-directory: device
         run: |
-          if [ "${{ steps.firmware-cache.outputs.cache-hit }}" = "true" ] \\
+          if [ "${{ steps.firmware-cache.outputs.cache-hit }}" = "true" ] \
              && [ -f .cache/firmware/sheng/porting-inputs.json ]; then
             echo "firmware preflight: extracted porting inputs restored from cache"
             exit 0
